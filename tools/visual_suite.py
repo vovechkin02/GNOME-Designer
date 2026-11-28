@@ -36,12 +36,17 @@ def load_cases(manifest):
             raise ValueError(f'{name}: scale must be 1 or 2.')
         if type(case.get('textScale', 100)) is not int or not 100 <= case.get('textScale', 100) <= 200:
             raise ValueError(f'{name}: textScale must be 100–200.')
-        for flag in ('highContrast', 'requireViewport', 'rejectEllipsized', 'requireMetadata'):
+        for flag in ('highContrast', 'requireViewport', 'rejectEllipsized', 'requireMetadata', 'requireAtspi', 'requireFocusIndicator'):
             if type(case.get(flag, False)) is not bool:
                 raise ValueError(f'{name}: {flag} must be Boolean.')
         steps = case.get('focusSteps', 0)
         if type(steps) is not int or not 0 <= steps <= 40:
             raise ValueError(f'{name}: focusSteps must be 0–40.')
+        names_expected = case.get('requiredAtspiNames', [])
+        if not isinstance(names_expected, list) or any(not isinstance(n, str) or not n.strip() for n in names_expected):
+            raise ValueError(f'{name}: invalid requiredAtspiNames.')
+        if case.get('requireFocusIndicator') and not steps:
+            raise ValueError(f'{name}: requireFocusIndicator requires focusSteps.')
         for key in ('requiredNameKeys', 'expectedFocusKeys'):
             values = case.get(key, [])
             if not isinstance(values, list) or any(not isinstance(value, str) or not re.fullmatch(r'n[0-9]+', value) for value in values):
@@ -94,7 +99,7 @@ def render_case(case, folder):
     scale = case.get('scale', 1)
     screen = '3840x2160x24' if scale == 2 else '1920x1080x24'
     command = ['xvfb-run', '-a', '-s', f'-screen 0 {screen} -nolisten tcp', 'env', 'GDK_BACKEND=x11', f'GDK_SCALE={scale}', f'ADW_DEBUG_HIGH_CONTRAST={int(case.get("highContrast", False))}',
-               '/usr/bin/python3', str(ROOT / 'renderers/gtk_renderer.py'), '--gtk', str(case['toolkit'])]
+               '/usr/bin/python3', str(ROOT / 'renderers/private_session.py'), '/usr/bin/python3', str(ROOT / 'renderers/gtk_renderer.py'), '--gtk', str(case['toolkit'])]
     # EOF must arrive only after the GLib asynchronous capture response.
     # Keep native stderr out of the JSON channel and retain diagnostic evidence.
     with tempfile.TemporaryDirectory(prefix='designer-capture-') as temp:
@@ -120,12 +125,21 @@ def render_case(case, folder):
                 result = exchange(request)
                 if catalog is not None:
                     result['nativeCatalog'] = [entry for entry in catalog if entry.get('nativeOrigin')]
+                if case.get('requireAtspi') or case.get('requiredAtspiNames'):
+                    result['atspi'] = exchange({'method': 'inspect-accessibility'})
                 if case.get('focusSteps'):
                     focus = [result.get('quality', {}).get('focusKey')]
+                    measurements = []
                     for _ in range(case['focusSteps']):
-                        step = exchange({'method': 'input', 'kind': 'focus-step', 'backwards': False})
+                        if case.get('requireFocusIndicator'):
+                            probe = exchange({'method': 'probe-focus'})
+                            step = probe['frame']
+                            measurements.append(probe['measurement'])
+                        else:
+                            step = exchange({'method': 'input', 'kind': 'focus-step', 'backwards': False})
                         focus.append(step.get('quality', {}).get('focusKey'))
                     result['focusTrace'] = focus
+                    result['focusMeasurements'] = measurements
             except Exception as failure:
                 error = failure
             finally:
@@ -158,7 +172,7 @@ def quality_checks(case, result, size):
     quality = result.get('quality')
     failures = []
     if quality is None:
-        if any(key in case for key in ('scale', 'textScale', 'highContrast', 'requireViewport', 'rejectEllipsized', 'requireMetadata', 'requiredNameKeys', 'focusSteps')):
+        if any(key in case for key in ('scale', 'textScale', 'highContrast', 'requireViewport', 'rejectEllipsized', 'requireMetadata', 'requiredNameKeys', 'focusSteps', 'requireAtspi', 'requiredAtspiNames', 'requireFocusIndicator')):
             failures.append('Missing native quality metadata.')
         return failures
     for key, expected in [('scale', case.get('scale', 1)), ('textScale', case.get('textScale', 100)), ('highContrast', case.get('highContrast', False))]:
@@ -187,6 +201,17 @@ def quality_checks(case, result, size):
         failures.append('Incomplete focus traversal.')
     if case.get('expectedFocusKeys') and not set(case['expectedFocusKeys']).issubset(set(result.get('focusTrace', []))):
         failures.append('One or more expected widget focus targets were not visited.')
+    if case.get('requireAtspi') or case.get('requiredAtspiNames'):
+        atspi = result.get('atspi', {})
+        if atspi.get('status') != 'ok' or not atspi.get('nodes'):
+            failures.append('Complete native AT-SPI tree unavailable.')
+        observed = {node.get('name') for node in atspi.get('nodes', [])}
+        if not set(case.get('requiredAtspiNames', [])).issubset(observed):
+            failures.append('One or more expected AT-SPI names are missing.')
+    if case.get('requireFocusIndicator'):
+        measurements = result.get('focusMeasurements', [])
+        if len(measurements) != case['focusSteps'] or any(m.get('status') != 'measured' or not m.get('meetsAreaReference') for m in measurements):
+            failures.append('Focus perimeter contrast/area reference not met or unobserved.')
     return failures
 
 
@@ -211,6 +236,8 @@ def run(manifest, baselines, output, update=False):
             actual.write_bytes(base64.b64decode(result['png'], validate=True))
             size = png_size(actual)
             row['quality'] = result.get('quality')
+            row['atspi'] = result.get('atspi')
+            row['focusMeasurements'] = result.get('focusMeasurements', [])
             row['focusTrace'] = result.get('focusTrace', [])
             row['qualityFailures'] = quality_checks(case, result, size)
             if row['qualityFailures']:

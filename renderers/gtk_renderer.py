@@ -16,12 +16,16 @@ from css_staging import stage_css
 from css_nodes import parse_nodes
 from native_controls import NativeRegistry, sample_pixels
 from layout_metadata import grid_evidence, child_metadata
+from pixel_quality import measure_focus
 from preview_quality import validate_scale, physical_size, physical_point, png_dimensions
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--gtk', choices=['3', '4'], default='4')
 args = parser.parse_args()
 GTK4 = args.gtk == '4'
+WAYLAND_QUALIFICATION = os.environ.get('GNOME_DESIGNER_WAYLAND_QUALIFICATION') == '1'
+if WAYLAND_QUALIFICATION and not GTK4:
+    raise ValueError('Fractional qualification requires GTK4.')
 if not GTK4:
     # Retain GtkCssSection data for the disposable GTK3 design worker.
     os.environ.setdefault('GTK_CSS_DEBUG', '1')
@@ -374,6 +378,8 @@ class Renderer:
         elif request.get('nativeSamples'):
             self.configure_samples(native_only=True)
         if GTK4:
+            if WAYLAND_QUALIFICATION:
+                self.window.fullscreen()
             self.window.present()
         else:
             self.window.show_all()
@@ -649,16 +655,25 @@ class Renderer:
     def capture(self):
         if not self.window:
             raise ValueError('Render a widget first.')
-        xid = self.xid()
-        subprocess.run(['xdotool', 'windowmove', str(xid), '0', '0'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         surface = self.window.get_surface() if GTK4 else self.window.get_window()
         width = surface.get_width()
         height = surface.get_height()
         scale = self.window.get_scale_factor()
-        pixel_width, pixel_height = physical_size(width, height, scale)
-        png = subprocess.check_output(['import', '-window', 'root', '-crop', f'{pixel_width}x{pixel_height}+0+0', '+repage', 'png:-'], timeout=10)
-        if png_dimensions(png) != (pixel_width, pixel_height):
-            raise ValueError('The preview exceeds the Xvfb capture surface; reduce logical size.')
+        fractional = None
+        if WAYLAND_QUALIFICATION:
+            if not hasattr(surface, 'get_scale'):
+                raise ValueError('GTK 4.12 or later is required for fractional surface evidence.')
+            png = subprocess.check_output(['grim', '-o', 'HEADLESS-1', '-s', str(surface.get_scale()), '-'], timeout=10)
+            pixel_width, pixel_height = png_dimensions(png)
+            fractional = {'surfaceScale': surface.get_scale(), 'bufferScale': scale,
+                          'backend': 'wayland', 'fullscreen': self.window.is_fullscreen()}
+        else:
+            xid = self.xid()
+            subprocess.run(['xdotool', 'windowmove', str(xid), '0', '0'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            pixel_width, pixel_height = physical_size(width, height, scale)
+            png = subprocess.check_output(['import', '-window', 'root', '-crop', f'{pixel_width}x{pixel_height}+0+0', '+repage', 'png:-'], timeout=10)
+            if png_dimensions(png) != (pixel_width, pixel_height):
+                raise ValueError('The preview exceeds the Xvfb capture surface; reduce logical size.')
         bounds = []
         for key, identifier in self.objects.items():
             widget = self.builder.get_object(identifier)
@@ -687,7 +702,7 @@ class Renderer:
             except (TypeError, AttributeError, RuntimeError):
                 continue
         high_contrast = Adw.StyleManager.get_default().get_high_contrast() if GTK4 else Gtk.Settings.get_default().get_property('gtk-theme-name') == 'HighContrast'
-        return {'png': base64.b64encode(png).decode(), 'width': width, 'height': height, 'widgets': bounds, 'warnings': self.warnings,
+        return {'png': base64.b64encode(png).decode(), 'width': width, 'height': height, 'widgets': bounds, 'warnings': self.warnings, 'fractional': fractional,
                 'quality': {'scale': scale, 'pixelWidth': pixel_width, 'pixelHeight': pixel_height, 'textScale': self.text_scale,
                             'highContrast': high_contrast, 'requestedWidth': self.requested_width, 'requestedHeight': self.requested_height,
                             'focusKey': self.focused_key(), 'gtkVersion': int(args.gtk), 'dpi': Gtk.Settings.get_default().get_property('gtk-xft-dpi') / 1024, 'baseDpi': self.base_dpi / 1024}}
@@ -780,6 +795,8 @@ class Renderer:
     def input(self, request):
         if not self.window:
             raise ValueError('Render a widget first.')
+        if WAYLAND_QUALIFICATION:
+            raise ValueError('Wayland qualification is capture-only.')
         kind = request.get('kind')
         if kind in ('move', 'click', 'down', 'up', 'scroll'):
             surface = self.window.get_surface() if GTK4 else self.window.get_window()
@@ -818,6 +835,66 @@ def finish_capture():
     return False
 
 
+def inspect_accessibility():
+    if not renderer.window:
+        raise ValueError('Render a widget first.')
+    output = tempfile.TemporaryFile()
+    try:
+        worker = subprocess.Popen([sys.executable, str(Path(__file__).with_name('atspi_inspector.py')), str(os.getpid())],
+                                  stdout=output, stderr=subprocess.DEVNULL)
+    except Exception:
+        output.close()
+        raise
+    import time
+    deadline = time.monotonic() + 15
+
+    def poll():
+        if worker.poll() is None and time.monotonic() < deadline:
+            return True
+        try:
+            if worker.poll() is None:
+                worker.kill()
+                worker.wait()
+                raise TimeoutError('AT-SPI reader timed out.')
+            output.seek(0)
+            if worker.returncode:
+                raise RuntimeError('AT-SPI reader exited unsuccessfully.')
+            result = json.loads(output.read(4 * 1024 * 1024))
+            from collections import Counter
+            ids = {identifier: key for key, identifier in renderer.objects.items()}
+            nodes = result.get('nodes', [])
+            counts = Counter(node.get('accessibleId') for node in nodes)
+            for node in nodes:
+                identifier = node.get('accessibleId')
+                node['widgetKey'] = ids.get(identifier) if identifier and counts[identifier] == 1 else None
+            respond(result)
+        except Exception as error:
+            respond(error=error)
+        finally:
+            output.close()
+        return False
+
+    GLib.timeout_add(50, poll)
+
+
+def probe_focus(include_before=False):
+    before = renderer.capture()
+    renderer.input({'kind': 'focus-step', 'backwards': False})
+
+    def finish():
+        try:
+            after = renderer.capture()
+            result = {'frame': after, 'measurement': measure_focus(before, after)}
+            if include_before:
+                result['beforePng'] = before['png']
+            respond(result)
+        except Exception as error:
+            respond(error=error)
+        return False
+
+    GLib.timeout_add(350, finish)
+
+
 def on_input(_source, _condition):
     line = sys.stdin.readline()
     if not line:
@@ -831,12 +908,27 @@ def on_input(_source, _condition):
             respond(renderer.catalog())
         elif method == 'render':
             renderer.render(request)
-            GLib.timeout_add(180, finish_capture)
+            if WAYLAND_QUALIFICATION:
+                import time
+                deadline = time.monotonic() + 5
+
+                def wait_fullscreen():
+                    if renderer.window.is_fullscreen() or time.monotonic() >= deadline:
+                        return finish_capture()
+                    return True
+
+                GLib.timeout_add(700, wait_fullscreen)
+            else:
+                GLib.timeout_add(180, finish_capture)
         elif method == 'input':
             renderer.input(request)
             GLib.timeout_add(100, finish_capture)
         elif method == 'capture':
             respond(renderer.capture())
+        elif method == 'inspect-accessibility':
+            inspect_accessibility()
+        elif method == 'probe-focus':
+            probe_focus(request.get('includeBefore') is True)
         elif method == 'inspect-css':
             respond(renderer.inspect_css(request))
         else:

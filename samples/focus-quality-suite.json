@@ -1,0 +1,1 @@
+{"cases":[{"name":"gtk4-strong-focus","toolkit":4,"ui":"focus-indicator.ui","styles":["focus-indicator.css"],"width":480,"height":320,"focusSteps":2,"expectedFocusKeys":["n2","n3"],"requireFocusIndicator":true}]}

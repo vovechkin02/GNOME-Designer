@@ -1,6 +1,6 @@
 # Accessibility and display quality
 
-GNOME-Designer 0.11.0 extends the visual-only GTK designer. Settings and screenshots are for disposable preview workers, not the host desktop or the production application's accessibility backend.
+GNOME-Designer initially added these facilities in 0.11.0. This document describes the base preview; see [advanced accessibility and rendering qualification](ADVANCED-QUALITY.md) for 0.16.0. The application extends the visual-only GTK designer. Settings and screenshots are for disposable preview workers, not the host desktop or the production application's accessibility backend.
 
 ## Visual workspace
 
@@ -30,6 +30,6 @@ Inspect the initial captures before accepting them as baselines. The manifest su
 
 ## Qualification boundaries
 
-GTK3 C ABI fixture tests independently confirm AtkObject markup, accessible names/descriptions, roles, keyboard focus traversal, logical-to-device dimensions and Pango DPI changes at 1× and 2×. They do not execute the Python renderer or C# frontend. The packaging environment lacks PyGObject, GTK4/libadwaita, xdotool, and .NET 11; run the native renderer and full Windows suite in the target environment. Automated AT-SPI/Orca traversal, dynamic application accessibility, non-text contrast over actual rendered pixels, fractional scale, Shell/GDM accessibility and custom control accessibility remain future work. No accessibility certification is implied.
+GTK3 C ABI fixture tests independently confirm AtkObject markup, accessible names/descriptions, roles, keyboard focus traversal, logical-to-device dimensions and Pango DPI changes at 1× and 2×. They do not execute the Python renderer or C# frontend. The packaging environment lacks PyGObject, GTK4/libadwaita, xdotool, and .NET 11; run the native renderer and full Windows suite in the target environment. Version 0.16.0 adds an independent native AT-SPI reader, physical-pixel diagnostics and a capture-only fractional Wayland suite. Full Orca speech testing, dynamic application accessibility, automatic segmentation of rendered text/backgrounds, interactive fractional rendering, Shell/GDM accessibility and custom control runtime qualification remain future work. No accessibility certification is implied.
 
 References: [GTK3 widget builder accessibility](https://docs.gtk.org/gtk3/class.Widget.html), [GTK4 widget builder accessibility](https://docs.gtk.org/gtk4/class.Widget.html), [GTK X11 scaling](https://docs.gtk.org/gtk4/x11.html), [W3C WCAG contrast minimum](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html), [WCAG 2.2](https://www.w3.org/TR/WCAG22/).

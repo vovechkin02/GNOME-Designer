@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkWindow" id="window">
+    <child>
+      <object class="GtkBox" id="content">
+        <property name="orientation">vertical</property>
+        <property name="spacing">24</property>
+        <property name="margin-top">24</property><property name="margin-bottom">24</property>
+        <property name="margin-start">24</property><property name="margin-end">24</property>
+        <child><object class="GtkButton" id="first"><property name="label">First action</property></object></child>
+        <child><object class="GtkButton" id="second"><property name="label">Second action</property></object></child>
+      </object>
+    </child>
+  </object>
+</interface>

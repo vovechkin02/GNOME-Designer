@@ -1,0 +1,6 @@
+{
+  "cases": [
+    {"name":"gtk3-atspi", "toolkit":3,"ui":"accessibility-gtk3.ui","styles":["accessibility.css"],"width":480,"height":320,"requireAtspi":true,"requiredAtspiNames":["Save document","Document name"],"requireMetadata":true,"focusSteps":2,"expectedFocusKeys":["n2","n4"]},
+    {"name":"gtk4-atspi", "toolkit":4,"ui":"accessibility-gtk4.ui","styles":["accessibility.css"],"width":480,"height":320,"requireAtspi":true,"requiredAtspiNames":["Save document","Document name"],"requireMetadata":true,"focusSteps":2,"expectedFocusKeys":["n2","n3"]}
+  ]
+}

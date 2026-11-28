@@ -1,4 +1,4 @@
-# GNOME-Designer 0.15.0
+# GNOME-Designer 0.16.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,14 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.15.0
+## New in 0.16.0
+
+- **Native accessibility:** private D-Bus session for GTK previews, external read-only AT-SPI tree inspection with actual names, roles, states, relations, action names, screen bounds and unique source-ID mapping; JSON export.
+- **Focus and contrast evidence:** paired keyboard-focus captures with perimeter pixel change/contrast and area-reference measurements; side-by-side review; two-point rendered pixel contrast sampler with 1:1 physical pixel view.
+- **Fractional qualification:** optional isolated headless Sway/Wayland GTK4 runner at 125%, 150% and 175%; verifies native GDK surface scale, compositor logical viewport and physical mode, and screenshot dimensions. The existing interactive canvas remains X11.
+- **Quality gates:** explicit native AT-SPI names and complete-tree requirements, optional per-transition focus reference thresholds, no baseline replacement on failed gates. See [advanced accessibility](docs/ADVANCED-QUALITY.md).
+
+## Previously in 0.15.0
 
 - **Advanced cascade:** GTK single-simple-selector negation, specificity, directional state matching and bounded selector traversal. Invalid compound negation remains uncertain.
 - **Native CSS nodes:** guarded decoding of the native node-only diagnostic tree, selectable internal nodes, visibility-aware sibling positions and separate widget evidence.

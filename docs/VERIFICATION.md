@@ -1,4 +1,4 @@
-# Verification checklist — 0.15.0
+# Verification checklist — 0.16.0
 
 ## Verified in source packaging environment
 
@@ -6,7 +6,7 @@ See `STATIC-CHECKS.txt` for the actual checks. Independent tests and native GTK3
 
 ## Windows and WSL acceptance
 
-1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 113 registered core tests pass and the solution builds without errors.
+1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 116 registered core tests pass and the solution builds without errors.
 2. In Debian 13 WSL run `bash tools/install-renderers.sh` and `/usr/bin/python3 tests/test_renderer.py`. Confirm GTK3 and GTK4 capture, widget parent metadata, adapter substitution, disabled state, input, CSS ancestry, computed box metrics and native CSS tree dump.
 3. Launch the app; open the sample gallery; connect GTK4. Follow the 0.8.0 docking acceptance below; verify persisted split proportions and floating bounds. Toggle split view.
 4. Open an actual Majoris XML UI. Ctrl-click siblings, change a common margin, undo, wrap consecutive GtkBox children, drag a toolbox widget between siblings, and inspect the saved XML for preserved signals and resources. Test GtkPaned and GtkCenterBox in GTK4 and GtkPaned in GTK3.
@@ -127,3 +127,13 @@ Record Windows build output, native test results, target toolkit versions and ob
 - In GTK3 and GTK4, open the cascade sample and load `samples/cascade/advanced.css`. Inspect the native node tree; choose a visible internal label or slider, inspect its matched selector, return to widget mode, and confirm the native values tab still refers to the original widget. Unsupported dump formats must show a diagnostic and leave widget mode usable.
 - In GTK 4.16+, load `advanced-gtk4.css` and compare resolved expressions with native computed values; compare ancestor alias capture, local overrides and fallback. Verify no GTK3/older GTK4 custom-property claims.
 - Confirm native named colors and GTK3 exact same-line section navigation with multibyte characters. A changed or rewritten line must navigate only to the line start. Verify edited source remains undoable and stale source is rejected.
+
+
+## Additional 0.16.0 acceptance
+
+- Run all 116 core cases, including three new native accessibility protocol/pixel-mapping cases. Run `tests/test_advanced_quality.py` and `xvfb-run -a /usr/bin/python3 renderers/private_session.py /usr/bin/python3 tests/test_gtk3_atspi.py`.
+- On Debian 13 install the updated dependencies; run `samples/advanced-quality-suite.json` using the visual suite. Confirm both actual names in each toolkit's AT-SPI report; missing/partial bus results must fail rather than using source hints. Try a missing-name requirement and confirm the baseline remains intact.
+- Open each accessibility fixture, inspect the native AT-SPI tree and verify name, role, relations, states and actions without invoking actions. Double-click a uniquely mapped ID, confirm unmapped internal nodes do not select unrelated widgets; export JSON. Close and reopen workers and verify no host accessibility tree is returned.
+- Load `samples/focus-indicator.ui` and `samples/focus-indicator.css`; measure focus twice. Compare actual before/after images and verify the perimeter evidence. Run `samples/focus-quality-suite.json` with explicit baseline update, then deliberately weaken the ring and confirm a quality failure protects the reviewed baseline. Inspect animation and geometry-change caveats.
+- Use the rendered pixel contrast sampler with black/white and known colors; verify 21:1 for black/white, letterbox rejection, fit and physical 1:1 scrolling, and no ratio for nonopaque samples.
+- Install optional Sway and grim. Run the fractional qualification suite as an ordinary WSL user against the saved GTK4 sample; verify 640×480 logical captures at 800×600, 960×720 and 1120×840 physical sizes and actual native scale evidence. If a protocol/backend is unsupported it must report unavailable or fail, never claim a native scale from a resampled X11 image. The Wayland backend was not available in the packaging environment.

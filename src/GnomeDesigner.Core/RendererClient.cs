@@ -35,7 +35,7 @@ public sealed class RendererClient : IAsyncDisposable
         var script = Path.Combine(AppContext.BaseDirectory, "renderers", "gtk_renderer.py");
         var info = new ProcessStartInfo("wsl.exe") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         var screen = scale == 2 ? "3840x2160x24" : "1920x1080x24";
-        var command = "exec xvfb-run -a -s \"-screen 0 $3 -nolisten tcp\" env GDK_BACKEND=x11 GDK_SCALE=\"$4\" ADW_DEBUG_HIGH_CONTRAST=\"$5\" /usr/bin/python3 \"$(wslpath -a \"$1\")\" --gtk \"$2\"";
+        var command = "script=\"$(wslpath -a \"$1\")\"; exec xvfb-run -a -s \"-screen 0 $3 -nolisten tcp\" env GDK_BACKEND=x11 GDK_SCALE=\"$4\" ADW_DEBUG_HIGH_CONTRAST=\"$5\" /usr/bin/python3 \"$(dirname \"$script\")/private_session.py\" /usr/bin/python3 \"$script\" --gtk \"$2\"";
         foreach (var arg in new[] { "-d", distribution, "--exec", "bash", "-c", command, "gnome-designer", script, toolkit.ToString(), screen, scale.ToString(), highContrast ? "1" : "0" })
             info.ArgumentList.Add(arg);
         var p = Process.Start(info) ?? throw new IOException("Unable to start WSL renderer.");
