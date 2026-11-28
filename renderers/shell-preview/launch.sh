@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Opt-in preview. Requires a nested Wayland-capable GNOME Shell environment.
 set -euo pipefail
-if [[ $# != 1 ]]; then echo "Usage: $0 /path/to/saved/gnome-shell.css" >&2; exit 2; fi
+if [[ $# -lt 1 || $# -gt 2 ]]; then echo "Usage: $0 /path/to/saved/gnome-shell.css [actor-json-output]" >&2; exit 2; fi
 source_css=$(realpath "$1")
 [[ -f "$source_css" ]] || { echo "Stylesheet not found." >&2; exit 1; }
 command -v gnome-shell >/dev/null || { echo "GNOME Shell must be installed." >&2; exit 1; }
 [[ -n ${WAYLAND_DISPLAY:-} ]] || { echo "A parent Wayland compositor is required." >&2; exit 1; }
+export GNOME_DESIGNER_ACTORS="${2:-}"
 base=$(mktemp -d -t gnome-designer-shell.XXXXXXXX)
 trap 'rm -rf "$base"' EXIT
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)

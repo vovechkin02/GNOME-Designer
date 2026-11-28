@@ -1,26 +1,22 @@
-# GNOME-Designer feature coverage
+# GNOME-Designer 0.2.0 feature coverage
 
-Source implementation status, not a claim of runtime qualification. “Partial” indicates a real implemented subset with remaining work.
+This is a source implementation inventory, not runtime qualification. All items listed as partial have working source paths but require further development and/or target-platform validation.
 
-| Area | Status | Implemented / remaining |
+| Area | Added in 0.2.0 | Remaining limitations |
 |---|---|---|
-| Windows workspace | Partial | Docked split panels and tabs; no floating/docking framework or saved layouts. |
-| GTK Builder documents | Partial | Open, edit, save, undo, redo, template/unknown-node retention, conflict detection. Edited XML is serialized by LINQ to XML; lexical formatting/quote style is not guaranteed byte-for-byte. |
-| Widget selection | Implemented | Outline and native-frame hit testing; single selection. |
-| Layout editing | Partial | Insertion, resize requests, grid coordinates, reordering, reparenting, duplication, delete, copy/paste. No alignment guides, multi-select, container-specific insertion markers or comprehensive adapters. |
-| Dynamic toolbox | Partial | Concrete introspected GTK/Adw widget types with runtime property metadata. Some controls require models or application adapters; complex, object, flags and construct-only editors are not comprehensive. |
-| PropertyGrid | Partial | Scalar properties, enums, Booleans, existing XML values and computed geometry/foreground/font/state. No full GObject range/flags/object editor or complete computed CSS cascade. |
-| GTK CSS | Partial | Rule/declaration and color token editing, color picker, native parser diagnostics, live preview and CSS load stack. No complete selector specificity/provenance engine, full property catalog, Sass compilation or comprehensive specialized editors. |
-| Design system | Partial | Configurable spacing/radius/duration checks; primary/font displayed as settings but not currently enforced; no persistent settings, token dependency graph, or automatic correction. |
-| Gallery | Partial | Sample widget page and per-widget render; no exhaustive state/variant matrix, sample factories, side-by-side renderer comparison or all custom widgets. |
-| Native preview | Partial | WSL GTK3/4 frame capture and interaction; no runtime qualification, production custom widgets, bundled GResources, advanced input/IME or complete popup/out-of-frame handling. |
-| Shell/GDM | Partial | Source editing and experimental external nested Shell CSS reload launcher. No in-canvas St inspector, actor tree, shell-extension design adapters, GDM/lock-screen preview or VM transport. |
-| Asset tools | Partial | Bitmap/font preview, SVG source editing, file/resource browsing. No SVG visual editor or complete resource registration. |
-| QA | Partial | Core test runner, native renderer smoke tests, static design validation. No golden image comparison or accessibility audit engine. |
-| Packaging | Partial | Source ZIP and build helper; no Windows installer or CI-qualified binaries. |
+| Windows workspace | Docked/floating panel groups, restored positions and splitter sizes, split XML/preview view | No arbitrary drag-to-dock framework, auto-hide or drag-tab docking |
+| UI layout | Ctrl-click multi-selection, batch common properties, consecutive sibling wrapping, box insertion positions, guide, GtkPaned/CenterBox/Stack adapters | No full layout manager adapter coverage, absolute-position tools or general multi-widget structural operations |
+| XML | Batch undo, source-safe wrapping; previous source preservation retained | LINQ to XML may normalize lexical formatting; IDs are preserved, not renamed automatically |
+| PropertyGrid | Native numeric ranges, construct-only properties, enum/flag choices, object reference choices, literal color and font dialogs | Not a full object graph/flags combination editor; metadata coverage depends on GI; some properties intentionally read-only |
+| CSS | Common property catalog, value suggestions, native parser diagnostics, simple selector candidate specificity, source paths, token references, SCSS compilation | Candidate results are not authoritative cascade/computed CSS; selectors with combinators, nested CSS nodes, media rules and inheritance are not fully resolved. Sass output is separate, not bidirectionally mapped. |
+| Design system | Persistent rules, primary token and font checks, conservative numeric correction in one undo step | No full token graph, semantic color classification or cross-file atomic refactoring |
+| Gallery | Six-state matrix, individual preview states, RTL, sample models for supported list/dropdown controls, GTK3/4 and light/dark comparison | Not exhaustive across widget types; state flags simulate styling and do not guarantee real interaction semantics; no high-contrast or DPI matrix |
+| Native preview | Compiled GResource registration, explicit custom type substitution map, CSS node/parent/orientation metadata | Custom type substitutions are approximations, not actual ImageKit/Media rendering; custom libraries not loaded; original popup/IME/compositor limitations remain |
+| Desktop | Isolated nested Shell live saved-CSS reload, actor hierarchy/properties snapshot, create class rule, external VM/GDM reference image | Shell rendering remains external; no in-canvas St interaction, production shell extension adapters, live VM transport or native GDM preview |
+| Assets | Native librsvg preview, editable common SVG element attributes, existing image/font preview | No vector path drawing or full SVG editor; GResource manifests remain read-only |
+| Visual QA | PNG baseline save, pixel difference heatmap and percentage, basic accessible-name review | Not an automated screenshot suite or full accessibility/contrast/AT-SPI audit |
+| Packaging | .NET 11 version metadata, publish script, optional Inno Setup script, Windows and Debian CI definitions | No verified binaries, installer or CI run in supplied ZIP |
 
 ## Architectural decisions
 
-The Windows UI uses WinForms and built-in PropertyGrid without third-party runtime dependencies. The Linux worker uses Python with native GI bindings (not HTML/CSS simulation), Xvfb and ImageMagick capture. The worker returns widget coordinates with each frame and uses a private X display for input. This avoids unsupported foreign-window embedding. Capture and input are not equivalent to a production compositor and must be tested against the target stack.
-
-The source editor is restricted to presentation files. Vala, JavaScript, Meson and resource XML discovery is read-only. Existing GTK signals and bindings are preserved in the saved document; preview sanitization removes them from its disposable copy. Custom widgets are rejected rather than running arbitrary application code. Only trusted repositories/styles should be opened; the preview process is isolated from the host display, not a security sandbox.
+The Windows frontend stays WinForms on .NET 11. The existing PyGObject workers remain the native GTK engines. GTK frame rendering and selection overlays are separate; there is no attempt to render GTK as a Windows control. CSS inspection is conservative and does not claim to reproduce GTK's private computed cascade. Custom adapters are explicit class-to-GTK-widget substitutions and never execute unknown application code. Shell snapshots expose native geometry and classes, not application text. The preview processes are not security sandboxes: use only trusted source files, libraries and resources.

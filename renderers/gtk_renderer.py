@@ -19,7 +19,7 @@ args = parser.parse_args()
 GTK4 = args.gtk == '4'
 gi.require_version('Gtk', '4.0' if GTK4 else '3.0')
 gi.require_version('GdkX11', '4.0' if GTK4 else '3.0')
-from gi.repository import Gtk, Gdk, GdkX11, GObject, GLib
+from gi.repository import Gtk, Gdk, GdkX11, GObject, GLib, Gio
 if GTK4:
     gi.require_version('Adw', '1')
     from gi.repository import Adw
@@ -35,6 +35,9 @@ class Renderer:
         self.window = None
         self.builder = None
         self.providers = []
+        self.resources = []
+        self.parent_keys = {}
+        self.adapters = {}
         self.objects = {}
         self.warnings = []
         self.width = 800
@@ -80,13 +83,18 @@ class Renderer:
                     try:
                         pytype = spec.value_type.pytype
                         choices = [item.value_nick for item in getattr(pytype, '__enum_values__', {}).values()]
+                        if not choices:
+                            choices = sorted({nick for item in getattr(pytype, '__flags_values__', {}).values() for nick in item.value_nicks})
                     except (AttributeError, TypeError):
                         pass
                     properties.append({'name': spec.name, 'type': typ,
                                        'default': self.scalar(getattr(spec, 'default_value', None)),
                                        'description': spec.blurb or '',
                                        'writable': bool(spec.flags & GObject.ParamFlags.WRITABLE) and not bool(spec.flags & GObject.ParamFlags.CONSTRUCT_ONLY),
-                                       'choices': choices})
+                                       'choices': choices,
+                                       'minimum': self.scalar(getattr(spec, 'minimum', None)),
+                                       'maximum': self.scalar(getattr(spec, 'maximum', None)),
+                                       'constructOnly': bool(spec.flags & GObject.ParamFlags.CONSTRUCT_ONLY)})
                 parent = GObject.type_parent(cls.__gtype__).name
                 result.append({'name': name, 'parent': parent, 'properties': properties})
             except (AttributeError, TypeError, RuntimeError, ValueError):
@@ -99,6 +107,10 @@ class Renderer:
         self.window = None
         self.builder = None
         self.objects.clear()
+        self.parent_keys.clear()
+        for resource in self.resources:
+            Gio.resources_unregister(resource)
+        self.resources.clear()
         for provider in self.providers:
             if GTK4:
                 Gtk.StyleContext.remove_provider_for_display(Gdk.Display.get_default(), provider)
@@ -163,6 +175,8 @@ class Renderer:
             raise ValueError('Expected GTK Builder interface.')
         objects = [node for node in root.iter() if node.tag in ('object', 'template')]
         ids = {node.get('id') for node in objects if node.get('id')}
+        parents = {child: parent for parent in root.iter() for child in parent}
+        keys = {node: f'n{i}' for i, node in enumerate(objects)}
         for i, node in enumerate(objects):
             key = f'n{i}'
             if node.tag == 'template':
@@ -175,7 +189,23 @@ class Renderer:
                 node.set('id', identifier)
                 ids.add(identifier)
             self.objects[key] = node.get('id')
+            parent = parents.get(node)
+            while parent is not None and parent not in keys:
+                parent = parents.get(parent)
+            self.parent_keys[key] = keys.get(parent)
             kind = node.get('class')
+            if kind not in self.types and kind in self.adapters:
+                replacement = self.adapters[kind]
+                cls = self.types.get(replacement)
+                if cls is None or not issubclass(cls, Gtk.Widget):
+                    raise ValueError(f'Invalid visual adapter for {kind}: {replacement}')
+                known = {spec.name for spec in GObject.list_properties(cls)}
+                for prop in node.findall('property'):
+                    if prop.get('name') not in known:
+                        node.remove(prop)
+                node.set('class', replacement)
+                self.warnings.append(f'Preview adapter: {kind} → {replacement}; custom drawing is not represented.')
+                kind = replacement
             if kind not in self.types:
                 raise ValueError(f'{kind} is not available in this GTK runtime. A design-time adapter is required.')
             cls = self.types[kind]
@@ -202,6 +232,11 @@ class Renderer:
         self.warnings = []
         self.width = max(100, min(1800, int(request.get('width', 800))))
         self.height = max(100, min(980, int(request.get('height', 600))))
+        self.adapters = request.get('adapters', {})
+        for path in request.get('resources', []):
+            resource = Gio.Resource.load(self.linux_path(path))
+            Gio.resources_register(resource)
+            self.resources.append(resource)
         self.apply_css(request)
         source, roots = self.prepare_xml(request['xml'])
         self.builder = Gtk.Builder.new_from_string(source, -1)
@@ -229,7 +264,66 @@ class Renderer:
                     target = self.builder.get_object(element.get('id'))
                     if isinstance(target, Gtk.Widget) and target is not self.window:
                         target.hide()
+        if request.get('gallery') or request.get('matrix'):
+            self.configure_samples()
+        if request.get('rtl'):
+            self.window.set_direction(Gtk.TextDirection.RTL)
+            for identifier in self.objects.values():
+                target = self.builder.get_object(identifier)
+                if isinstance(target, Gtk.Widget):
+                    target.set_direction(Gtk.TextDirection.RTL)
+        if request.get('gallery') or request.get('matrix'):
+            self.apply_states(request)
         return None
+
+    def configure_samples(self):
+        """Supply models only for disposable gallery objects; never touch application data."""
+        for identifier in self.objects.values():
+            if identifier != 'sample' and not identifier.startswith('sample_'):
+                continue
+            widget = self.builder.get_object(identifier)
+            if GTK4 and isinstance(widget, Gtk.DropDown) and widget.get_model() is None:
+                widget.set_model(Gtk.StringList.new(['First option', 'Second option', 'Third option']))
+            elif GTK4 and isinstance(widget, (Gtk.ListView, Gtk.GridView, Gtk.ColumnView)) and widget.get_model() is None:
+                model = Gtk.StringList.new(['Sample one', 'Sample two', 'Sample three'])
+                widget.set_model(Gtk.SingleSelection.new(model))
+                factory = Gtk.SignalListItemFactory()
+                factory.connect('setup', lambda _factory, item: item.set_child(Gtk.Label()))
+                factory.connect('bind', lambda _factory, item: item.get_child().set_label(item.get_item().get_string()))
+                if isinstance(widget, Gtk.ColumnView):
+                    widget.append_column(Gtk.ColumnViewColumn.new('Name', factory))
+                else:
+                    widget.set_factory(factory)
+            elif not GTK4 and isinstance(widget, Gtk.ComboBoxText):
+                widget.append_text('First option')
+                widget.append_text('Second option')
+                widget.set_active(0)
+
+    def apply_states(self, request):
+        flags = {'hover': Gtk.StateFlags.PRELIGHT, 'active': Gtk.StateFlags.ACTIVE,
+                 'focused': Gtk.StateFlags.FOCUSED, 'checked': Gtk.StateFlags.CHECKED,
+                 'selected': Gtk.StateFlags.SELECTED, 'backdrop': Gtk.StateFlags.BACKDROP}
+        for identifier in self.objects.values():
+            widget = self.builder.get_object(identifier)
+            if not isinstance(widget, Gtk.Widget):
+                continue
+            if request.get('matrix'):
+                if not identifier.startswith('sample_'):
+                    continue
+                state = identifier.removeprefix('sample_')
+            elif identifier == 'sample':
+                state = request.get('state', 'normal')
+            else:
+                continue
+            if state == 'disabled':
+                widget.set_sensitive(False)
+            elif state in flags:
+                if state == 'checked' and hasattr(widget, 'set_active'):
+                    try:
+                        widget.set_active(True)
+                    except (TypeError, ValueError):
+                        pass
+                widget.set_state_flags(flags[state], False)
 
     def xid(self):
         if GTK4:
@@ -271,7 +365,7 @@ class Renderer:
                 color = context.get_color() if GTK4 else context.get_color(widget.get_state_flags())
                 description = widget.get_pango_context().get_font_description()
                 state = str(widget.get_state_flags())
-                bounds.append({'key': key, 'type': widget.__gtype__.name, 'x': x, 'y': y, 'width': w, 'height': h, 'classes': classes, 'foreground': color.to_string(), 'font': description.to_string() if description else '', 'state': state})
+                bounds.append({'key': key, 'type': widget.__gtype__.name, 'x': x, 'y': y, 'width': w, 'height': h, 'classes': classes, 'foreground': color.to_string(), 'font': description.to_string() if description else '', 'state': state, 'cssName': widget.get_css_name() if GTK4 else '', 'parentKey': self.parent_keys.get(key), 'orientation': self.scalar(widget.get_orientation()) if hasattr(widget, 'get_orientation') else ''})
             except (TypeError, AttributeError, RuntimeError):
                 continue
         return {'png': base64.b64encode(png).decode(), 'width': width, 'height': height, 'widgets': bounds, 'warnings': self.warnings}

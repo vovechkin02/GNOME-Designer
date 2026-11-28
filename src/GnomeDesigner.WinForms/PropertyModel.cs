@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Drawing.Design;
 using GnomeDesigner.Core;
 
 namespace GnomeDesigner.WinForms;
@@ -32,6 +33,15 @@ internal sealed class PropertyModel : CustomTypeDescriptor
         public override Type PropertyType => typeof(string);
         public override bool IsReadOnly => set == null;
         public override TypeConverter Converter => choices.Length > 0 ? new ChoiceConverter(choices) : base.Converter;
+        public override object? GetEditor(Type editorBaseType)
+        {
+            if (editorBaseType == typeof(UITypeEditor) && !IsReadOnly)
+            {
+                if (Name == "font-family") return new VisualValueEditor(true);
+                if (Name.EndsWith("color", StringComparison.Ordinal) || Name is "fill" or "stroke" || Category == "Token" && Name == "Value" && get().StartsWith('#')) return new VisualValueEditor(false);
+            }
+            return base.GetEditor(editorBaseType);
+        }
         public override object GetValue(object? component) => get();
         public override void SetValue(object? component, object? value)
         {

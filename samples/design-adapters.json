@@ -1,0 +1,5 @@
+{
+  "ExampleImageControl": "GtkPicture",
+  "ExampleToolbar": "GtkBox",
+  "ExampleMediaControl": "GtkBox"
+}

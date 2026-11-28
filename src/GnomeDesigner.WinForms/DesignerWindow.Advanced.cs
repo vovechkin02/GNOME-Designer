@@ -1,0 +1,281 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Xml.Linq;
+using GnomeDesigner.Core;
+
+namespace GnomeDesigner.WinForms;
+
+internal sealed partial class DesignerWindow
+{
+    private SplitContainer? splitView;
+    private Control? sourceHome;
+
+    private static void TrySplitter(SplitContainer split, int distance)
+    {
+        var length = split.Orientation == Orientation.Vertical ? split.Width : split.Height;
+        if (length > split.Panel1MinSize + split.Panel2MinSize + split.SplitterWidth)
+            split.SplitterDistance = Math.Clamp(distance, split.Panel1MinSize, length - split.Panel2MinSize - split.SplitterWidth);
+    }
+
+    private bool IsAssignable(string type, string expected)
+    {
+        var visited = new HashSet<string>();
+        while (visited.Add(type))
+        {
+            if (type == expected) return true;
+            if (!catalog.TryGetValue(type, out var metadata)) break;
+            type = metadata.Parent;
+        }
+        return false;
+    }
+
+    private static void ValidateRange(WidgetProperty property, string value)
+    {
+        if (property.Minimum.Length == 0 || property.Maximum.Length == 0) return;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        if (!double.TryParse(value, System.Globalization.NumberStyles.Float, culture, out var number) ||
+            double.TryParse(property.Minimum, System.Globalization.NumberStyles.Float, culture, out var minimum) && number < minimum ||
+            double.TryParse(property.Maximum, System.Globalization.NumberStyles.Float, culture, out var maximum) && number > maximum)
+            throw new ArgumentException($"Expected {property.Minimum} to {property.Maximum}.");
+    }
+
+    private string? PickCssProperty()
+    {
+        using var form = new Form { Text = "CSS property (native validation on preview)", Width = 490, Height = 145, StartPosition = FormStartPosition.CenterParent };
+        var combo = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDown, Text = "background-color" };
+        combo.Items.AddRange(VisualCatalog.CssProperties.Cast<object>().ToArray());
+        var button = new Button { Text = "OK", Dock = DockStyle.Bottom, DialogResult = DialogResult.OK };
+        form.Controls.Add(combo); form.Controls.Add(button); form.AcceptButton = button;
+        return form.ShowDialog(this) == DialogResult.OK ? combo.Text : null;
+    }
+
+    private void ToggleSplitView()
+    {
+        if (splitView != null)
+        {
+            splitView.Panel1.Controls.Remove(canvas); splitView.Panel2.Controls.Remove(sourceEditor);
+            views.TabPages[0].Controls.Add(canvas); sourceHome!.Controls.Add(sourceEditor);
+            splitView.Dispose(); splitView = null; return;
+        }
+        sourceHome = sourceEditor.Parent;
+        splitView = Split(Orientation.Horizontal, 250, 600, 500);
+        views.TabPages[0].Controls.Add(splitView);
+        splitView.Panel1.Controls.Add(canvas); splitView.Panel2.Controls.Add(sourceEditor);
+        views.SelectedIndex = 0;
+    }
+
+    private void ToggleSelection(string key)
+    {
+        if (galleryType != null || ui?.FindKey(key) == null) return;
+        if (selection != null && RootKey(key) != RootKey(selection)) { SelectWidget(key); return; }
+        if (multiSelection.Count == 0 && selection != null) multiSelection.Add(selection);
+        if (!multiSelection.Add(key)) multiSelection.Remove(key);
+        selection = multiSelection.FirstOrDefault() ?? key;
+        if (multiSelection.Count == 0) multiSelection.Add(key);
+        ShowWidget();
+    }
+
+    private void ShowBatchProperties()
+    {
+        if (ui == null) return;
+        var keys = multiSelection.ToArray();
+        var model = new PropertyModel();
+        model.Add("Selection", "Identity", "Number of selected widgets", () => keys.Length.ToString());
+        foreach (var name in new[] { "margin-start", "margin-end", "margin-top", "margin-bottom", "width-request", "height-request", "halign", "valign", "hexpand", "vexpand", "visible", "sensitive" })
+        {
+            string[] choices = name is "halign" or "valign" ? new[] { "fill", "start", "end", "center", "baseline" } : name is "hexpand" or "vexpand" or "visible" or "sensitive" ? new[] { "true", "false" } : [];
+            model.Add(name, "Layout", "Applies to all selected widgets in one undo step", () => { var values = keys.Select(k => UiDocument.Get(ui.FindKey(k)!, name) ?? "").Distinct().ToArray(); return values.Length == 1 ? values[0] : "(mixed)"; }, value => ui.SetMany(keys, name, value), choices);
+        }
+        properties.SelectedObject = model;
+    }
+
+    private void WrapSelection(string orientation)
+    {
+        if (ui == null || selection == null) return;
+        selection = ui.Wrap(multiSelection.Count > 0 ? multiSelection : new[] { selection }, orientation);
+        multiSelection.Clear(); multiSelection.Add(selection); RefreshDocument();
+    }
+
+    private SourceDocument[] ActiveSheets() => styles.Concat(open.Where(d => Path.GetExtension(d.Path).Equals(".css", StringComparison.OrdinalIgnoreCase)).Select(d => d.Path)).Distinct().Select(path => open.FirstOrDefault(d => d.Path == path) ?? SourceDocument.Open(path)).ToArray();
+
+    private void InspectStyles()
+    {
+        if (galleryType != null || ui?.FindKey(selection ?? "") is not { } node) return;
+        var geometry = frame?.Widgets.FirstOrDefault(w => w.Key == selection);
+        var name = geometry?.CssName;
+        if (string.IsNullOrWhiteSpace(name)) name = Ask("CSS node name", UiDocument.EffectiveType(node).Replace("Gtk", "").ToLowerInvariant());
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var states = new List<string>();
+        foreach (var (flag, pseudo) in new[] { ("PRELIGHT", "hover"), ("ACTIVE", "active"), ("FOCUSED", "focus"), ("INSENSITIVE", "disabled"), ("CHECKED", "checked"), ("SELECTED", "selected"), ("BACKDROP", "backdrop") }) if (geometry?.State.Contains(flag, StringComparison.OrdinalIgnoreCase) == true) states.Add(pseudo);
+        var rows = CssInspection.Find(ActiveSheets(), name, UiDocument.Get(node, "name") ?? "", geometry?.Classes ?? UiDocument.Classes(node).ToArray(), states);
+        ShowText("Style candidates from open / loaded CSS (not computed CSS)", string.Join(Environment.NewLine, rows.Select(r => $"{r.Property}: {r.Value}  [{r.Selector}; specificity {r.Specificity}]\r\n  {r.Path}")));
+    }
+
+    private void FindTokenUses()
+    {
+        if (current == null || !IsCss(current.Path) || tokens.SelectedIndex < 0) return;
+        var token = new Stylesheet(current).Tokens[tokens.SelectedIndex];
+        ShowText("Token references: " + token.Name, string.Join(Environment.NewLine, CssInspection.References(ActiveSheets(), token.Name)));
+    }
+
+    private void ShowText(string title, string text)
+    {
+        using var form = new Form { Text = title, Width = 850, Height = 530, StartPosition = FormStartPosition.CenterParent };
+        form.Controls.Add(new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Text = text.Length == 0 ? "No results." : text });
+        form.ShowDialog(this);
+    }
+
+    private void CorrectDesign()
+    {
+        if (current == null || MessageBox.Show(this, "Apply conservative numeric corrections to the current document? Changes can be undone.", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        designRules.Correct(current);
+    }
+
+    private void ShowGalleryMatrix()
+    {
+        if (toolbox.SelectedItem is not string type) return;
+        galleryType = type; galleryMatrix = true; galleryState = "normal"; views.SelectedIndex = 0; ScheduleRender();
+    }
+
+    private void ChooseGalleryState()
+    {
+        var state = Ask("Preview state: normal, hover, active, focused, disabled, checked, selected, backdrop", galleryState);
+        if (state is not ("normal" or "hover" or "active" or "focused" or "disabled" or "checked" or "selected" or "backdrop")) return;
+        galleryState = state; galleryMatrix = false; ScheduleRender();
+    }
+
+    private async Task ComparePreviewAsync()
+    {
+        try
+        {
+            if (rendering) return;
+            var type = toolbox.SelectedItem as string ?? galleryType ?? "GtkButton";
+            var mode = Ask("Comparison: toolkit or scheme", "scheme");
+            if (mode is not ("toolkit" or "scheme")) return;
+            var gtk3 = toolkit.SelectedIndex == 1;
+            var sheets = ActiveSheets().Select(d => new { path = Path.IsPathRooted(d.Path) ? d.Path : "", text = d.Text }).ToArray();
+            await using var left = new RendererClient(distribution.Text.Trim(), mode == "toolkit" ? 3 : gtk3 ? 3 : 4);
+            await using var right = new RendererClient(distribution.Text.Trim(), mode == "toolkit" ? 4 : gtk3 ? 3 : 4);
+            var a = await left.RequestAsync<RenderFrame>(new { method = "render", xml = SingleWidgetXml(type, mode == "toolkit" || gtk3), styles = sheets, gallery = true, width = 420, height = 320, dark = false });
+            var b = await right.RequestAsync<RenderFrame>(new { method = "render", xml = SingleWidgetXml(type, mode != "toolkit" && gtk3), styles = sheets, gallery = true, width = 420, height = 320, dark = mode == "scheme" });
+            using var form = new Form { Text = mode == "toolkit" ? "GTK3 / GTK4 comparison" : "Light / dark comparison", Width = 1000, Height = 520, StartPosition = FormStartPosition.CenterParent };
+            var split = Split(Orientation.Vertical, 490, 990, 490); form.Controls.Add(split);
+            var first = new PreviewCanvas { Dock = DockStyle.Fill }; first.SetFrame(a); split.Panel1.Controls.Add(first);
+            var second = new PreviewCanvas { Dock = DockStyle.Fill }; second.SetFrame(b); split.Panel2.Controls.Add(second);
+            form.ShowDialog(this);
+        }
+        catch (Exception e) { Log("Comparison: " + e.Message); }
+    }
+
+    private void SaveBaseline()
+    {
+        if (frame == null) return;
+        using var dialog = new SaveFileDialog { Filter = "PNG baseline|*.png" };
+        if (dialog.ShowDialog(this) == DialogResult.OK) File.WriteAllBytes(dialog.FileName, Convert.FromBase64String(frame.Png));
+    }
+
+    private void CompareBaseline()
+    {
+        if (frame == null) return;
+        using var dialog = new OpenFileDialog { Filter = "PNG baseline|*.png" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        using var previous = new Bitmap(dialog.FileName);
+        using var stream = new MemoryStream(Convert.FromBase64String(frame.Png));
+        using var actual = new Bitmap(stream);
+        if (previous.Size != actual.Size) { ShowText("Visual regression", $"Dimensions changed: {previous.Size} → {actual.Size}"); return; }
+        using var diff = new Bitmap(actual.Width, actual.Height);
+        var changed = 0;
+        for (var y = 0; y < actual.Height; y++) for (var x = 0; x < actual.Width; x++)
+        {
+            var a = previous.GetPixel(x, y); var b = actual.GetPixel(x, y);
+            var delta = Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
+            if (delta > 8 || Math.Abs(a.A - b.A) > 8) { changed++; diff.SetPixel(x, y, Color.Magenta); } else diff.SetPixel(x, y, Color.FromArgb(45, b));
+        }
+        using var form = new Form { Text = $"Visual regression — {changed:N0} pixels ({100.0 * changed / (actual.Width * actual.Height):F2}%) changed; threshold 8", Width = 900, Height = 650 };
+        form.Controls.Add(new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, Image = diff }); form.ShowDialog(this);
+    }
+
+    private void AuditAccessibility()
+    {
+        if (ui == null) return;
+        var issues = ui.Objects.Where(n => UiDocument.EffectiveType(n) is "GtkButton" or "GtkToggleButton" or "GtkEntry" or "GtkSearchEntry" or "GtkMenuButton").Where(n => string.IsNullOrWhiteSpace(UiDocument.Get(n, "label")) && string.IsNullOrWhiteSpace(UiDocument.Get(n, "tooltip-text")) && !n.Descendants("property").Any(p => (string?)p.Attribute("name") == "label") && !n.Elements("accessibility").Any()).Select(n => $"Review accessible name: {UiDocument.IdOf(n)} ({UiDocument.TypeOf(n)})");
+        ShowText("Accessibility review (heuristic; not an AT-SPI audit)", string.Join(Environment.NewLine, issues));
+    }
+
+    private void RegisterResources()
+    {
+        using var dialog = new OpenFileDialog { Filter = "Compiled GResource|*.gresource", Multiselect = true };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        foreach (var path in dialog.FileNames) if (!resourceFiles.Contains(path)) resourceFiles.Add(path);
+        ScheduleRender();
+    }
+
+    private void LoadAdapters()
+    {
+        using var dialog = new OpenFileDialog { Filter = "Design adapter map|*.json" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var map = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(dialog.FileName)) ?? new();
+        adapters.Clear(); foreach (var pair in map) adapters.Add(pair.Key, pair.Value);
+        FillToolbox(); ScheduleRender();
+    }
+
+    private async Task<string> RunWslAsync(string command, params string[] arguments)
+    {
+        var info = new ProcessStartInfo("wsl.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var value in new[] { "-d", distribution.Text.Trim(), "--exec", command }.Concat(arguments)) info.ArgumentList.Add(value);
+        using var process = Process.Start(info) ?? throw new IOException("Could not start WSL.");
+        var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        try { await process.WaitForExitAsync(timeout.Token); } catch (OperationCanceledException) { process.Kill(true); throw; }
+        if (process.ExitCode != 0) throw new IOException(await stderr);
+        return await stdout;
+    }
+
+    private async Task CompileScssAsync()
+    {
+        if (current == null || !current.Path.EndsWith(".scss", StringComparison.OrdinalIgnoreCase)) return;
+        try
+        {
+            if (current.IsDirty || !File.Exists(current.Path)) throw new InvalidOperationException("Save SCSS before compiling; relative imports resolve from its source directory.");
+            var input = current.Path;
+            var css = await RunWslAsync("bash", "-c", "exec sassc \"$(wslpath -a \"$1\")\"", "gnome-designer", input);
+            using var dialog = new SaveFileDialog { Filter = "Compiled CSS|*.css", FileName = Path.GetFileNameWithoutExtension(input) + ".preview.css", InitialDirectory = Path.GetDirectoryName(input) };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            File.WriteAllText(dialog.FileName, css); OpenPath(dialog.FileName);
+        }
+        catch (Exception e) { Log("SCSS: " + e.Message); }
+    }
+
+    private void EditSvg()
+    {
+        if (current == null || !current.Path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) return;
+        var doc = current;
+        var xml = SvgDocument.Parse(doc.Text);
+        var nodes = xml.Descendants().Where(n => n.Name.LocalName is "svg" or "path" or "rect" or "circle" or "ellipse" or "line" or "polygon" or "polyline" or "g").ToArray();
+        using var form = new Form { Text = "SVG visual attributes", Width = 760, Height = 550, StartPosition = FormStartPosition.CenterParent };
+        var split = Split(Orientation.Vertical, 260, 750, 530); form.Controls.Add(split);
+        var list = new ListBox { Dock = DockStyle.Fill }; list.Items.AddRange(nodes.Select(n => (object)(n.Name.LocalName + " " + (string?)n.Attribute("id"))).ToArray()); split.Panel1.Controls.Add(list);
+        var grid = new PropertyGrid { Dock = DockStyle.Fill }; split.Panel2.Controls.Add(grid);
+        list.SelectedIndexChanged += (_, _) => { if (list.SelectedIndex < 0) return; var node = nodes[list.SelectedIndex]; var model = new PropertyModel(); foreach (var name in new[] { "fill", "stroke", "stroke-width", "opacity", "x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "transform", "viewBox" }) model.Add(name, "Appearance / geometry", "SVG attribute", () => (string?)node.Attribute(name) ?? "", value => { node.SetAttributeValue(name, value.Length == 0 ? null : value); doc.Change(xml.ToString(SaveOptions.DisableFormatting)); }); grid.SelectedObject = model; };
+        if (nodes.Length > 0) list.SelectedIndex = 0;
+        form.ShowDialog(this);
+        _ = PreviewSvgAsync();
+    }
+
+    private async Task PreviewSvgAsync()
+    {
+        if (current == null || !current.Path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) return;
+        var doc = current;
+        var temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".svg");
+        try
+        {
+            _ = SvgDocument.Parse(doc.Text); File.WriteAllText(temp, doc.Text);
+            var encoded = await RunWslAsync("bash", "-o", "pipefail", "-c", "rsvg-convert -w 512 -h 512 -a \"$(wslpath -a \"$1\")\" | base64 -w0", "gnome-designer", temp);
+            if (current != doc || IsDisposed) return;
+            using var stream = new MemoryStream(Convert.FromBase64String(encoded)); using var decoded = Image.FromStream(stream);
+            asset.Image?.Dispose(); asset.Image = new Bitmap(decoded); assetInfo.Text = "Native librsvg preview"; views.SelectedIndex = 2;
+        }
+        catch (Exception e) { Log("SVG: " + e.Message); }
+        finally { File.Delete(temp); }
+    }
+}

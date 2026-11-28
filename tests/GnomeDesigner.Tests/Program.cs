@@ -7,7 +7,7 @@ internal static class Program
 {
     private static int Main()
     {
-        var tests = new Action[] { XmlRoundTrip, UndoRedo, TemplatePreservation, GridLayout, MoveAndDuplicate, CssEdits, CssErrors, DesignValidation, ConflictDetection };
+        var tests = new Action[] { XmlRoundTrip, UndoRedo, TemplatePreservation, GridLayout, MoveAndDuplicate, CssEdits, CssErrors, DesignValidation, ConflictDetection, BatchAndWrap, StyleCandidates, DesignCorrection, Gallery, Svg };
         var failed = 0;
         foreach (var test in tests)
         {
@@ -112,6 +112,48 @@ internal static class Program
     {
         var source = new SourceDocument("theme.css", "button { padding: 13px; border-radius: 5px; transition-duration: 170ms; }");
         Require(new DesignRules().Check(source).Count() == 3, "Expected three design warnings.");
+    }
+
+    private static void BatchAndWrap()
+    {
+        var source = Sample(); var ui = new UiDocument(source);
+        ui.SetMany(["n1", "n2"], "margin-top", "8");
+        Require(ui.Objects.Skip(1).All(n => UiDocument.Get(n, "margin-top") == "8"), "Batch edit failed.");
+        var key = ui.Wrap(["n1", "n2"], "vertical");
+        var group = ui.FindKey(key)!;
+        Require(group.Elements("child").Count() == 2 && UiDocument.Get(group, "orientation") == "vertical", "Wrap failed.");
+        Require(source.Text.Contains("on_clicked"), "Signal lost.");
+        source.Undo(); Require(!source.Text.Contains("id=\"group\""), "Wrap undo failed.");
+    }
+
+    private static void StyleCandidates()
+    {
+        var sheet = new SourceDocument("theme.css", "button {color: red;} .primary {color: @accent;} button.primary:hover {color: blue;} box button {color: black;}");
+        var results = CssInspection.Find([sheet], "button", "", ["primary"], ["hover"]);
+        Require(results.Count == 3 && results[0].Value == "blue", "Candidate ordering failed.");
+        Require(CssInspection.References([sheet], "accent").Count == 1, "Token reference failed.");
+    }
+
+    private static void DesignCorrection()
+    {
+        var sheet = new SourceDocument("theme.css", "button {padding: 13px 3px; border-radius: 5px; transition-duration: 170ms; margin: calc(3px + 5px);}");
+        var original = sheet.Text;
+        new DesignRules().Correct(sheet);
+        Require(sheet.Text.Contains("padding: 16px 2px") && sheet.Text.Contains("border-radius: 8px") && sheet.Text.Contains("128ms") && sheet.Text.Contains("calc(3px + 5px)"), "Correction failed.");
+        sheet.Undo(); Require(sheet.Text == original, "Correction must be one undo step.");
+    }
+
+    private static void Gallery()
+    {
+        var source = new SourceDocument("gallery.ui", GalleryDocuments.Matrix("GtkButton", false));
+        var document = new UiDocument(source);
+        Require(document.Objects.Count(n => UiDocument.IdOf(n).StartsWith("sample_")) == 6, "Gallery variants missing.");
+    }
+
+    private static void Svg()
+    {
+        Require(SvgDocument.Parse("<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"8\"/></svg>").Root != null, "SVG parse failed.");
+        try { SvgDocument.Parse("<!DOCTYPE svg><svg/>"); throw new Exception("DTD accepted."); } catch (System.Xml.XmlException) { }
     }
 
     private static void ConflictDetection()

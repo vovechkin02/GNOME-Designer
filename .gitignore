@@ -424,3 +424,8 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# GNOME-Designer generated packages and Python cache
+artifacts/
+__pycache__/
+*.pyc

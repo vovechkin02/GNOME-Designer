@@ -30,7 +30,14 @@ class RendererTest(unittest.TestCase):
                               'styles': [{'path': '', 'text': 'button {color: #6366f1;}'}]})
             self.assertTrue(base64.b64decode(result['png']).startswith(b'\x89PNG'))
             self.assertTrue(any(widget['key'] == 'n1' for widget in result['widgets']))
+            self.assertEqual(next(w for w in result['widgets'] if w['key'] == 'n1')['parentKey'], 'n0')
             request({'method': 'input', 'kind': 'click', 'x': 100, 'y': 100})
+            adapted = '<interface><object class="ExampleCustomButton" id="sample"><property name="label">Adapter</property><property name="custom-value">42</property></object></interface>'
+            result = request({'method': 'render', 'xml': adapted, 'gallery': True, 'state': 'disabled', 'rtl': True,
+                              'adapters': {'ExampleCustomButton': 'GtkButton'}, 'width': 320, 'height': 240})
+            self.assertTrue(any('Preview adapter:' in warning for warning in result['warnings']))
+            self.assertTrue(any(w['type'] == 'GtkButton' for w in result['widgets']))
+            self.assertTrue(any('INSENSITIVE' in w['state'].upper() for w in result['widgets']))
         finally:
             worker.stdin.close()
             try:

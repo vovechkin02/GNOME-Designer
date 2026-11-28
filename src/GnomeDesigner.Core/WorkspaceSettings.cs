@@ -1,0 +1,32 @@
+using System.Text.Json;
+
+namespace GnomeDesigner.Core;
+
+/// <summary>Persists local workspace preferences separately from source repositories.</summary>
+public sealed class WorkspaceSettings
+{
+    public DesignRules Rules { get; set; } = new();
+    public Dictionary<string, int> Splitters { get; set; } = new();
+    public string Distribution { get; set; } = "Debian";
+    public int Toolkit { get; set; }
+    public int Scheme { get; set; }
+    public string Width { get; set; } = "800";
+    public string Height { get; set; } = "600";
+    public Dictionary<string, int[]> Floating { get; set; } = new();
+
+    public static string PathName => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GNOME-Designer", "workspace.json");
+
+    public static WorkspaceSettings Load()
+    {
+        if (!File.Exists(PathName)) return new();
+        return JsonSerializer.Deserialize<WorkspaceSettings>(File.ReadAllText(PathName)) ?? new();
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);
+        var temporary = PathName + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temporary, PathName, true);
+    }
+}

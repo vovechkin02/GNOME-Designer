@@ -40,6 +40,22 @@ public sealed class UiDocument
 
     public void Set(XElement node, string name, string? value)
     {
+        SetValue(node, name, value);
+        Commit();
+    }
+
+    public void SetMany(IEnumerable<string> keys, string name, string? value)
+    {
+        var nodes = keys.Distinct().Select(key => FindKey(key) ?? throw new ArgumentException("Invalid widget key.")).ToArray();
+        foreach (var node in nodes)
+            if (node.Elements("property").Any(p => (string?)p.Attribute("name") == name && (p.HasElements || p.Attributes().Any(a => a.Name.LocalName.StartsWith("bind-", StringComparison.Ordinal)))))
+                throw new InvalidOperationException("A selected property is complex or bound.");
+        foreach (var node in nodes) SetValue(node, name, value);
+        Commit();
+    }
+
+    private static void SetValue(XElement node, string name, string? value)
+    {
         var property = node.Elements("property").FirstOrDefault(p => (string?)p.Attribute("name") == name);
         if (property != null && (property.HasElements || property.Attributes().Any(a => a.Name.LocalName.StartsWith("bind-", StringComparison.Ordinal))))
             throw new InvalidOperationException("Complex and bound properties are preserved, not overwritten.");
@@ -56,7 +72,6 @@ public sealed class UiDocument
             else
                 before.AddBeforeSelf(newProperty);
         }
-        Commit();
     }
 
     public void SetClasses(XElement node, string value)
@@ -98,6 +113,30 @@ public sealed class UiDocument
         }
         var kind = EffectiveType(parent);
         var children = parent.Elements("child").ToArray();
+        if (kind == "GtkPaned")
+        {
+            if (IsGtk3)
+            {
+                if (children.Length >= 2) throw new InvalidOperationException("GtkPaned has two children.");
+                parent.Add(new XElement("child", node));
+            }
+            else
+            {
+                var names = new[] { "start-child", "end-child" };
+                var available = names.FirstOrDefault(n => !parent.Elements("property").Any(p => (string?)p.Attribute("name") == n));
+                if (available == null || children.Length > 0) throw new InvalidOperationException("GtkPaned has two slots; use XML for mixed child representations.");
+                parent.Add(new XElement("property", new XAttribute("name", available), node));
+            }
+            return;
+        }
+        if (kind == "GtkCenterBox" && !IsGtk3)
+        {
+            var names = new[] { "start-widget", "center-widget", "end-widget" };
+            var available = names.FirstOrDefault(n => !parent.Elements("property").Any(p => (string?)p.Attribute("name") == n));
+            if (available == null || children.Length > 0) throw new InvalidOperationException("GtkCenterBox has three slots; use XML for mixed child representations.");
+            parent.Add(new XElement("property", new XAttribute("name", available), node));
+            return;
+        }
         var contentProperty = kind switch { "AdwApplicationWindow" or "AdwWindow" or "AdwToolbarView" or "AdwBin" => "content", "AdwNavigationPage" => "child", _ => null };
         if (contentProperty != null)
         {
@@ -111,7 +150,7 @@ public sealed class UiDocument
             if (children.Length > 0 || parent.Elements("property").Any(p => (string?)p.Attribute("name") == "child"))
                 throw new InvalidOperationException("This container already has a child.");
         }
-        else if (kind is not ("GtkBox" or "GtkGrid" or "GtkListBox" or "GtkFlowBox" or "GtkHeaderBar" or "AdwHeaderBar" or "AdwPreferencesGroup" or "AdwPreferencesPage" or "GtkOverlay" or "GtkFixed"))
+        else if (kind is not ("GtkBox" or "GtkGrid" or "GtkListBox" or "GtkFlowBox" or "GtkHeaderBar" or "AdwHeaderBar" or "AdwPreferencesGroup" or "AdwPreferencesPage" or "GtkOverlay" or "GtkFixed" or "GtkStack"))
             throw new InvalidOperationException($"No visual insertion adapter for {kind}. Use XML for this layout.");
         var wrapper = new XElement("child", node);
         if (kind == "GtkGrid")
@@ -239,6 +278,26 @@ public sealed class UiDocument
             node.Remove();
         Commit();
         return KeyOf(copy);
+    }
+
+    /// <summary>Wraps sibling widgets in a new box, preserving their object contents.</summary>
+    public string Wrap(IEnumerable<string> keys, string orientation)
+    {
+        var nodes = keys.Distinct().Select(key => FindKey(key) ?? throw new ArgumentException("Invalid widget key.")).ToArray();
+        if (nodes.Length == 0 || nodes.Any(n => n.Parent?.Name != "child")) throw new InvalidOperationException("Select child widgets.");
+        var parent = ParentOf(nodes[0]);
+        if (parent == null || EffectiveType(parent) != "GtkBox" || nodes.Any(n => ParentOf(n) != parent)) throw new InvalidOperationException("Wrapping requires siblings in a GtkBox.");
+        var wrappers = parent.Elements("child").Where(c => nodes.Any(n => n.Parent == c)).ToArray();
+        if (wrappers.Any(c => c.HasAttributes || c.Elements().Any(e => e.Name != "object"))) throw new InvalidOperationException("Special child packing must be edited in XML.");
+        var positions = parent.Elements("child").Select((c, i) => (c, i)).Where(p => wrappers.Contains(p.c)).Select(p => p.i).ToArray();
+        if (positions[^1] - positions[0] + 1 != positions.Length) throw new InvalidOperationException("Select consecutive siblings to preserve order.");
+        var id = "group";
+        for (var i = 1; Objects.Any(o => IdOf(o) == id); i++) id = "group" + i;
+        var box = new XElement("object", new XAttribute("class", "GtkBox"), new XAttribute("id", id), new XElement("property", new XAttribute("name", "orientation"), orientation));
+        wrappers[0].AddBeforeSelf(new XElement("child", box));
+        foreach (var wrapper in wrappers) { wrapper.Remove(); box.Add(wrapper); }
+        Commit();
+        return KeyOf(box);
     }
 
     private void Commit()
