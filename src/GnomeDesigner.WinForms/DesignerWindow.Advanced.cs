@@ -323,32 +323,49 @@ internal sealed partial class DesignerWindow
     {
         if (current == null || !current.Path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) return;
         var doc = current;
-        var xml = SvgDocument.Parse(doc.Text);
-        var nodes = xml.Descendants().Where(n => n.Name.LocalName is "svg" or "path" or "rect" or "circle" or "ellipse" or "line" or "polygon" or "polyline" or "g").ToArray();
-        using var form = new Form { Text = "SVG visual attributes", Width = 760, Height = 550, StartPosition = FormStartPosition.CenterParent };
-        var split = Split(Orientation.Vertical, 260, 750, 530); form.Controls.Add(split);
-        var list = new ListBox { Dock = DockStyle.Fill }; list.Items.AddRange(nodes.Select(n => (object)(n.Name.LocalName + " " + (string?)n.Attribute("id"))).ToArray()); split.Panel1.Controls.Add(list);
-        var grid = new PropertyGrid { Dock = DockStyle.Fill }; split.Panel2.Controls.Add(grid);
-        list.SelectedIndexChanged += (_, _) => { if (list.SelectedIndex < 0) return; var node = nodes[list.SelectedIndex]; var model = new PropertyModel(); foreach (var name in new[] { "fill", "stroke", "stroke-width", "opacity", "x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "transform", "viewBox" }) model.Add(name, "Appearance / geometry", "SVG attribute", () => (string?)node.Attribute(name) ?? "", value => { node.SetAttributeValue(name, value.Length == 0 ? null : value); doc.Change(xml.ToString(SaveOptions.DisableFormatting)); }); grid.SelectedObject = model; };
-        if (nodes.Length > 0) list.SelectedIndex = 0;
-        form.ShowDialog(this);
+        using var editor = new SvgEditorWindow(doc, (text, width, height) => RenderSvgImageAsync(doc, text, width, height));
+        editor.ShowDialog(this);
         _ = PreviewSvgAsync();
+    }
+
+    private async Task<Bitmap> RenderSvgImageAsync(SourceDocument doc, string text, int width, int height, bool preserveAspect = false)
+    {
+        _ = SvgDocument.Parse(text);
+        // Stage beside the source so relative SVG assets and CSS references retain their base directory.
+        var directory = Path.GetDirectoryName(Path.GetFullPath(doc.Path))!;
+        var temp = Path.Combine(directory, ".gnome-designer-" + Guid.NewGuid().ToString("N") + ".svg");
+        var created = false;
+        try
+        {
+            // The temporary file is UTF-8; normalize only the preview declaration, not the source.
+            var preview = SvgDocument.Parse(text);
+            if (preview.Declaration != null) preview.Declaration.Encoding = "utf-8";
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+            {
+                created = true;
+                preview.Save(stream, SaveOptions.DisableFormatting);
+            }
+            var command = "rsvg-convert " + (preserveAspect ? "-a " : "") + "-w \"$2\" -h \"$3\" \"$(wslpath -a \"$1\")\" | base64 -w0";
+            var encoded = await RunWslAsync("bash", "-o", "pipefail", "-c", command, "gnome-designer", temp,
+                width.ToString(System.Globalization.CultureInfo.InvariantCulture), height.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            using var bytes = new MemoryStream(Convert.FromBase64String(encoded));
+            using var decoded = Image.FromStream(bytes);
+            return new Bitmap(decoded);
+        }
+        finally { if (created && File.Exists(temp)) File.Delete(temp); }
     }
 
     private async Task PreviewSvgAsync()
     {
         if (current == null || !current.Path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) return;
         var doc = current;
-        var temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".svg");
         try
         {
-            _ = SvgDocument.Parse(doc.Text); File.WriteAllText(temp, doc.Text);
-            var encoded = await RunWslAsync("bash", "-o", "pipefail", "-c", "rsvg-convert -w 512 -h 512 -a \"$(wslpath -a \"$1\")\" | base64 -w0", "gnome-designer", temp);
-            if (current != doc || IsDisposed) return;
-            using var stream = new MemoryStream(Convert.FromBase64String(encoded)); using var decoded = Image.FromStream(stream);
-            asset.Image?.Dispose(); asset.Image = new Bitmap(decoded); assetInfo.Text = "Native librsvg preview"; views.SelectedIndex = 2;
+            var snapshot = doc.Text;
+            var image = await RenderSvgImageAsync(doc, snapshot, 512, 512, true);
+            if (current != doc || IsDisposed || doc.Text != snapshot) { image.Dispose(); return; }
+            asset.Image?.Dispose(); asset.Image = image; assetInfo.Text = "Native librsvg preview — double-click to open SVG Designer"; views.SelectedIndex = 2;
         }
         catch (Exception e) { Log("SVG: " + e.Message); }
-        finally { File.Delete(temp); }
     }
 }

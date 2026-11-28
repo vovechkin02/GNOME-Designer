@@ -90,6 +90,7 @@ internal sealed partial class DesignerWindow : Form
         views.TabPages.Add(Page("Source", sourceEditor));
         var assetPage = Page("Asset", asset);
         assetPage.Controls.Add(assetInfo);
+        asset.DoubleClick += (_, _) => Safe(EditSvg);
         views.TabPages.Add(assetPage);
         InitializeShellCanvas();
         InitializeVmCanvas();
@@ -150,14 +151,14 @@ internal sealed partial class DesignerWindow : Form
             item.Click += (_, _) => Safe(action);
             return item;
         }
-        Group("File", Item("New UI", NewUi, Keys.Control | Keys.N), Item("New CSS", NewCss), Item("Open file", OpenFile, Keys.Control | Keys.O), Item("Open repository", OpenFolder), Item("Save", () => Save(false), Keys.Control | Keys.S), Item("Save As", () => Save(true)), Item("Save all", SaveAll), Item("Close document", CloseDocument), Item("Exit", Close));
+        Group("File", Item("New UI", NewUi, Keys.Control | Keys.N), Item("New CSS", NewCss), Item("New SVG", NewSvg), Item("Open file", OpenFile, Keys.Control | Keys.O), Item("Open repository", OpenFolder), Item("Save", () => Save(false), Keys.Control | Keys.S), Item("Save As", () => Save(true)), Item("Save all", SaveAll), Item("Close document", CloseDocument), Item("Exit", Close));
         Group("Edit", Item("Undo", () => current?.Undo(), Keys.Control | Keys.Z), Item("Redo", () => current?.Redo(), Keys.Control | Keys.Y), Item("Duplicate widget", Duplicate), Item("Delete widget", Delete), Item("Move up", () => Move(-1)), Item("Move down", () => Move(1)), Item("Copy widget XML", CopyWidget), Item("Paste widget XML", PasteWidget), Item("Reparent widget", ReparentWidget), Item("Add CSS class / rule", AddClassRule), Item("Wrap selection in horizontal box", () => WrapSelection("horizontal")), Item("Wrap selection in vertical box", () => WrapSelection("vertical")), Item("Unwrap selected box", UnwrapSelection));
         Group("View", Item("Refresh preview", ScheduleRender, Keys.F5), Item("Control gallery", OpenGallery), Item("Preview toolbox control", PreviewControl), Item("Control state matrix", ShowGalleryMatrix), Item("Select preview state", ChooseGalleryState), Item("Toggle RTL preview", () => { rightToLeftPreview = !rightToLeftPreview; ScheduleRender(); }), Item("Zoom in", () => Zoom(.25f)), Item("Zoom out", () => Zoom(-.25f)), Item("Reset zoom", () => { canvas.Zoom = 1; canvas.Invalidate(); }));
         Group("Theme", Item("Load preview stylesheet", LoadStyles), Item("Clear preview styles", () => { styles.Clear(); ScheduleRender(); }), Item("Add CSS rule", AddRule), Item("Add CSS declaration", AddDeclaration), Item("Edit selected color", EditColor), Item("Design system settings", EditDesignRules), Item("Validate open documents", ValidateAll), Item("Validate repository", ValidateProject), Item("Correct current spacing / radius / duration", CorrectDesign), Item("Inspect selected widget style candidates", InspectStyles), Item("Inspect native CSS node tree", () => _ = InspectNativeCssAsync()), Item("Find selected token usages", FindTokenUses), Item("Compile SCSS preview", () => _ = CompileScssAsync()));
         Group("Tools", Item("Connect GTK renderer", () => _ = ConnectAsync()), Item("Start integrated Shell preview", LaunchShellPreview), Item("Stop Shell preview", StopShellCanvas), Item("Inspect saved Shell actors", InspectShellActors), Item("System appearance / live VM", ShowVmCanvas), Item("Open VM / GDM reference capture", OpenReferenceCapture), Item("Shell / GDM preview guidance", ShellHelp));
         Group("Workspace", Item("Float project / toolbox", () => panels.Toggle("Project / Toolbox")), Item("Float outline / styles", () => panels.Toggle("Outline / Styles")), Item("Float properties", () => panels.Toggle("Properties")), Item("Float diagnostics", () => panels.Toggle("Diagnostics")), Item("Restore docked panels", panels.RestoreDocked), Item("Reset dock layout", panels.Reset), Item("Split source and preview", ToggleSplitView));
         Group("Visual QA", Item("Compare GTK3 / GTK4 or light / dark", () => _ = ComparePreviewAsync()), Item("Save preview baseline", SaveBaseline), Item("Compare against baseline", CompareBaseline), Item("Accessibility audit", AuditAccessibility), Item("Run visual regression suite", () => _ = RunVisualSuiteAsync(false)), Item("Update visual suite baselines", () => _ = RunVisualSuiteAsync(true)));
-        Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Load trusted native controls", LoadNativeControls), Item("Clear native controls", ClearNativeControls), Item("Edit SVG geometry / colors", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
+        Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Load trusted native controls", LoadNativeControls), Item("Clear native controls", ClearNativeControls), Item("Open SVG Designer", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
         Group("Help", Item("About", () => MessageBox.Show(this, "GNOME-Designer\nVisual GTK and GNOME theme editing\n.NET 11 / WinForms", Text)));
         return menu;
     }
@@ -227,6 +228,11 @@ internal sealed partial class DesignerWindow : Form
     private static bool IsCss(string path) => Path.GetExtension(path).ToLowerInvariant() is ".css" or ".scss";
     private void NewUi() => AddDocument(new SourceDocument("untitled.ui", "<interface>\n  " + (toolkit.SelectedIndex == 1 ? "<requires lib=\"gtk+\" version=\"3.24\"/>" : "<requires lib=\"gtk\" version=\"4.0\"/>") + "\n  <object class=\"GtkWindow\" id=\"window\">\n    <child><object class=\"GtkBox\" id=\"content\"><property name=\"orientation\">vertical</property></object></child>\n  </object>\n</interface>\n"));
     private void NewCss() => AddDocument(new SourceDocument("untitled.css", "/* GNOME-Designer stylesheet */\nbutton {\n    border-radius: 8px;\n}\n"));
+    private void NewSvg()
+    {
+        AddDocument(new SourceDocument("untitled.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"128\" height=\"128\" viewBox=\"0 0 128 128\">\n</svg>\n"));
+        EditSvg();
+    }
     private void OpenFile()
     {
         using var dialog = new OpenFileDialog { Filter = "Design files|*.ui;*.glade;*.css;*.scss;*.svg;*.png;*.jpg;*.webp;*.gresource.xml;*.otf;*.ttf|All files|*.*", Multiselect = true };

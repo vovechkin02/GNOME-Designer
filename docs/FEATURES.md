@@ -1,6 +1,6 @@
-# GNOME-Designer 0.5.0 feature coverage
+# GNOME-Designer 0.6.0 feature coverage
 
-Source inventory, not runtime qualification. Existing 0.4.0 functionality is retained; this pass adds live system appearance and disposable VM preview. See VERIFICATION.md for actual checks.
+Source inventory, not runtime qualification. Existing 0.5.0 functionality is retained; this pass adds the visual SVG editor. See VERIFICATION.md for actual checks.
 
 | Area | Current implementation | Remaining limitations |
 |---|---|---|
@@ -14,7 +14,7 @@ Source inventory, not runtime qualification. Existing 0.4.0 functionality is ret
 | Native preview | GResources, explicit substitution adapters, trusted GI control loading and native catalog registration, widget ancestry and diagnostic style inspection | Actual Majoris custom libraries must expose compatible GI classes and be qualified; templates, popups, IME and compositor limitations remain |
 | Desktop | Integrated native screenshot canvas, synchronized St/Clutter actor tree, geometry selection, native metrics, live unsaved CSS overlays, actor-based selector editor, native stock scene controls, opt-in pointer interaction, trusted extension loading, capture export and supervised private profile | Native runtime not qualified; geometry hit testing is approximate, keyboard/IME forwarding, full Shell theme replacement, extension-specific scene adapters, VM/GDM/lock-screen preview now uses a separate libvirt canvas (below) |
 | System appearance | Libvirt/QEMU live console captures, PNG export, session status, explicit guest GDM restart, lock and wake, bound CSS source edits, configured guest CSS/GResource staging, original backup, restore and rollback lease | Provisioned QEMU guest required; no guest actor inspector, full keyboard/pointer forwarding, hypervisor management, automatic asset transfer or native guest CSS validation; runtime not qualified |
-| Assets | Native SVG preview, common SVG attribute editing, image/font viewing | Full vector drawing/path editing and editable resource manifests |
+| Assets | SVG Designer with native librsvg preview, shape and path drawing, transformed geometry selection, anchors and Bézier controls, arc parameters, segment splitting, path extension, move/resize/rotate, copy/duplicate with local ID reconciliation, group/reorder, snap, zoom/pan, undo, PNG export, image/font viewing | CSS-computed geometry, complex nested viewports, text and gradient authoring, Boolean paths, multi-object selection, freehand drawing, advanced path tools, exact clip/mask hit testing, editable resource manifests; Windows runtime unqualified |
 | Visual QA | Manual baselines/heatmaps; automated manifest suite, explicit baseline update, failure exit codes, differences and reports | Native screenshot suites still require target-runtime execution; comprehensive accessibility/contrast/AT-SPI testing remains incomplete |
 | Packaging | .NET 11 version metadata, publish script, installer definition, CI, screenshot suite packaged with Windows app | No compiled Windows binaries or installer supplied |
 
@@ -25,3 +25,5 @@ WinForms on .NET 11 and separate PyGObject preview workers are retained. Native 
 The Shell canvas uses a separate GJS extension and Python supervisor. Frames and metadata are emitted together, and native screenshot-taken signals align measurements with captures. The CSS preview is an overlay, not a replacement for the base Shell theme. Only the selected source document is staged; changes in imported CSS and extension source trees may require restart. Trusted extensions are copied to the disposable profile and may execute code as the Linux user. They are not sandboxed.
 
 The VM canvas uses the fixed QEMU guest-agent helper only in an explicitly provisioned snapshot-backed guest. GDM restart is disruptive; the rollback timer restores the file on disk, not running Shell resources. No host theme changes, VM provisioning or authentication automation. See [VM setup](VM-PREVIEW.md).
+
+SVG editing is semantic and source-backed. Native librsvg performs the styled render; editor overlays use explicit SVG geometry and transform attributes. They do not reproduce the native CSS cascade, filters, clipping, or arbitrary nested SVG coordinate systems. See [SVG Designer](SVG-DESIGNER.md).

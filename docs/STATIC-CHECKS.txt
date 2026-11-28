@@ -1,15 +1,14 @@
-GNOME-Designer 0.5.0 packaging checks
-PASS: Python AST parsing of renderer, VM bridge/helper, supervisor, tools and tests.
+GNOME-Designer 0.6.0 packaging checks
+PASS: Python AST parsing of renderers, supervisor, VM bridge/helper, tools and tests.
 PASS: JSON parsing of manifests and configuration.
-PASS: XML parsing of solution, projects, props and sample UI.
+PASS: XML parsing of solution, projects, props, UI files and SVG sample.
 PASS: Solution and project references resolve.
-PASS: Shell syntax (bash -n).
-PASS: GNOME Shell extension JavaScript module syntax (node --input-type=module --check).
-PASS: New workspace initialization, closing hooks and renderer packaging references present (source inspection).
-PASS: 11 independent VM tests (plain CSS transaction, revision replacement, external edits, corrupt backup, interruption, expiry/identity, payload checks, mocked QGA request and chunking, short write, real ImageMagick conversion of mocked framebuffer).
-SKIPPED: 1 real GResource extraction/rebuild test (GLib command-line tools unavailable).
-PASS: 7 existing Shell supervisor tests.
+PASS: Shell syntax (bash -n) and JavaScript module syntax (node --input-type=module --check).
+PASS: 2 native SVG smoke tests via installed librsvg shared library and Cairo: requested dimensions, visible relative PNG resource with sibling staging (matches direct PNG and embedded data).
+PASS: 7 Shell supervisor tests.
 PASS: 2 existing visual suite tests (real ImageMagick comparison and mocked frame/baseline workflow).
-NOT RUN: .NET 11 compilation and 21 C# core regression tests (SDK unavailable).
-NOT RUN: Native GTK3/GTK4 worker integration tests (PyGObject unavailable).
-NOT RUN: Actual Windows UI, libvirt/QEMU guest-agent transport, systemd lease service, native GDM, lock screen, GNOME Shell, actual Majoris extensions or controls (no VM/desktop or target runtime available).
+PASS: 11 VM tests (mocked transport and theme transactions).
+SKIPPED: 1 real GResource extraction/rebuild test (GLib command-line tools unavailable).
+NOT RUN: .NET 11 compilation and 31 C# core regression tests (including 10 new SVG cases; SDK unavailable).
+NOT RUN: Actual WinForms SVG interaction, rsvg-convert CLI/WSL transport, native GTK3/GTK4 worker integration, GNOME Shell, actual Majoris extensions or controls, libvirt/QEMU VM and GDM/lock-screen execution.
+Native SVG shared-library smoke tests are independent of the C# implementation and do not qualify the editor.

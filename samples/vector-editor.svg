@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>GNOME-Designer vector editing example</title>
+  <defs>
+    <linearGradient id="surface" x2="0" y2="1">
+      <stop stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#6366f1"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="16" fill="url(#surface)"/>
+  <g transform="translate(12 8)">
+    <path d="M 12 78 C 24 28 48 28 60 56 S 84 88 96 36" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+    <path d="M 14 91 A 16 12 20 0 1 44 91 Q 56 102 68 91" fill="none" stroke="#e0e7ff" stroke-width="2"/>
+  </g>
+  <circle cx="98" cy="27" r="7" fill="#fff"/>
+</svg>

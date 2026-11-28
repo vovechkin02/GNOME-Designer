@@ -7,7 +7,7 @@ internal static class Program
 {
     private static int Main()
     {
-        var tests = new Action[] { XmlRoundTrip, UndoRedo, TemplatePreservation, GridLayout, MoveAndDuplicate, CssEdits, CssErrors, DesignValidation, ConflictDetection, BatchAndWrap, StyleCandidates, DesignCorrection, Gallery, Svg, ContainerPacking, AtomicLayout, GridSpans, SelectorAncestry, NativeManifest, ShellActorFrames, ShellStyleEdits };
+        var tests = new Action[] { XmlRoundTrip, UndoRedo, TemplatePreservation, GridLayout, MoveAndDuplicate, CssEdits, CssErrors, DesignValidation, ConflictDetection, BatchAndWrap, StyleCandidates, DesignCorrection, Gallery, Svg, ContainerPacking, AtomicLayout, GridSpans, SelectorAncestry, NativeManifest, ShellActorFrames, ShellStyleEdits, SvgEditorTests.PathCommands, SvgEditorTests.PathInvalid, SvgEditorTests.NodeMoves, SvgEditorTests.CurveSplit, SvgEditorTests.ArcSplit, SvgEditorTests.Transforms, SvgEditorTests.ViewportMapping, SvgEditorTests.ShapeEditing, SvgEditorTests.ExtendAndClose, SvgEditorTests.CopyReferences };
         var failed = 0;
         foreach (var test in tests)
         {

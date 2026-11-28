@@ -1,4 +1,4 @@
-# GNOME-Designer 0.5.0
+# GNOME-Designer 0.6.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,16 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.5.0
+## New in 0.6.0
+
+- **SVG Designer:** create or open SVG documents, select vector elements on a native librsvg preview, inspect the element hierarchy and edit presentation/geometry attributes.
+- **Drawing:** rectangles, ellipses, circles, lines, polygons, polylines, line paths, cubic and quadratic Bézier curves and elliptical arcs. Extend an open path, close/reopen it, convert shapes to paths, move anchors and control handles, split curves/arcs and delete nodes.
+- **Geometry:** transform-aware move, bounding-box resize and rotation, zoom, middle-button panning, root-unit snapping and numeric segment editing. Copy, paste, duplicate with unique local IDs, group, ungroup attribute-free groups and reorder siblings.
+- **Preview:** debounced native frames, source-relative temporary files, geometry-only fallback, explicit SVG save and PNG export. One source undo revision per completed edit.
+
+Use File > New SVG or open `samples/vector-editor.svg` and choose Resources > Open SVG Designer (or double-click its asset preview). See [SVG Designer](docs/SVG-DESIGNER.md) for controls, compatibility and limits.
+
+## Previously in 0.5.0
 
 - **System Appearance workspace:** actual libvirt/QEMU guest console capture, live refresh, native PNG export and graphical session status.
 - **GDM and lock screen:** explicit guest-only GDM restart and active graphical session lock; wake the console using a fixed Space key. Manual login/unlock uses the hypervisor console.
@@ -50,4 +59,4 @@ Open `samples/shell-preview-example.css`, choose Tools > Start integrated Shell 
 
 ## Scope and verification
 
-The tool does not implement application logic, event handler generation, production service execution or permanent host theme installation. Native loading is implemented for compatible trusted GI libraries; real Majoris custom library qualification, authoritative cascade/source provenance, arbitrary tab docking/auto-hide, full Shell theme replacement and exact hit-testing/keyboard forwarding, VM runtime qualification, guest actor inspection and full vector editing remain incomplete. See [feature inventory](docs/FEATURES.md), [preview setup](docs/PREVIEW.md) and [verification checklist](docs/VERIFICATION.md). Windows/WSL compilation and native execution were not available in the packaging environment.
+The tool does not implement application logic, event handler generation, production service execution or permanent host theme installation. Native loading is implemented for compatible trusted GI libraries; real Majoris custom library qualification, authoritative cascade/source provenance, arbitrary tab docking/auto-hide, full Shell theme replacement and exact hit-testing/keyboard forwarding, VM runtime qualification, guest actor inspection and advanced vector illustration features (see SVG Designer limitations) remain incomplete. See [feature inventory](docs/FEATURES.md), [preview setup](docs/PREVIEW.md) and [verification checklist](docs/VERIFICATION.md). Windows/WSL compilation and native execution were not available in the packaging environment.

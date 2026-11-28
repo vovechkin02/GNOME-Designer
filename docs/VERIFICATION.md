@@ -1,4 +1,4 @@
-# Verification checklist — 0.5.0
+# Verification checklist — 0.6.0
 
 ## Verified in source packaging environment
 
@@ -42,3 +42,13 @@ Record Windows build output, native test results, target toolkit versions and ob
 - Use the example overlay in append mode. Bind an unsaved CSS document, use Edit style, stage it, restart GDM with no unsaved guest work, and visually compare. Stage another revision and verify no accumulation. Test replace mode separately with a complete known-good stylesheet. Test a resource member, confirm unrelated assets survive, and verify the original bundle hash after restore. Test a plain CSS target if used by Majoris.
 - Manually log into a disposable guest account after a fresh GDM restart, invoke Lock screen and Wake, compare the real unlock UI. Check wrong or absent active session diagnostics. Verify a running Shell may retain its old resource after restore; reload it.
 - Verify explicit restore, Disconnect, and expiry after host termination. Test timeout, external change conflict, backup retention, interrupted upload cleanup, guest reboot after lease expiration and recovery from a deliberately malformed stylesheet using a snapshot. Do not mark the GDM workflow qualified without actual VM execution.
+
+## Additional 0.6.0 acceptance
+
+1. Build with .NET 11 and run the 31 core tests. The 10 new SVG cases cover path command normalization and errors, anchor edits, exact Bézier subdivision, elliptical arc subdivision, affine transforms, viewport mapping, shape conversion, path extension, and copy reference reconciliation.
+2. Open `samples/vector-editor.svg` and Resources > Open SVG Designer. Verify native preview, tree selection, zoom/pan, snapping and approximate outlines over the transformed group. Disable WSL temporarily and confirm geometry-only fallback is labeled.
+3. Draw each primitive and a mixed path; finish multipoint paths with Enter. Extend the path with line, cubic, quadratic and arc segments, then close/reopen. Switch to Nodes and drag each anchor/control; edit coordinates and arc flags/radii numerically. Split a curve and an arc; appearance should remain stable. Undo and redo after each gesture.
+4. Draw inside a selected transformed group. Move and resize a shape, rotate around its geometry bounds, convert a rounded rectangle to a path, duplicate an ID-bearing group, inspect local references, reorder, group/ungroup a plain group, and test XML copy/paste. Confirm source-only changes remain unsaved until Save and undo preserves prior text exactly.
+5. Test nonzero viewBox origin, letterboxing, `preserveAspectRatio="none"` and `slice`, negative coordinates, relative shorthand, multiple subpaths, physical viewport units and unusual sizes. Test relative raster asset staging and original source preservation. Native render is authoritative; record overlay mismatches with CSS geometry, nested viewports and masks as unsupported.
+6. File > New SVG; save to a new file, reopen and export PNG. Verify zoomed view does not affect export dimensions, close the modal while rendering, and ensure temporary sibling files are removed on success/failure. Verify regular image/font preview is unchanged.
+7. Run `/usr/bin/python3 tests/test_svg_preview.py` in Debian with librsvg2-bin. These native smoke tests do not exercise the C# renderer transport or WinForms interaction.

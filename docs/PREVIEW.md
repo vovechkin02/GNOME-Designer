@@ -60,4 +60,4 @@ Implementation references for the GNOME 48 target: [GNOME Shell screenshot API s
 
 ## Sass and SVG
 
-Install `sassc` and `librsvg2-bin` (included in the dependency script). Save an SCSS source before compiling; output is a user-selected separate CSS document. SVG preview uses the actual librsvg converter. Source XML is parsed with DTD resolution disabled. Do not open untrusted resources or stylesheets.
+Install `sassc` and `librsvg2-bin` (included in the dependency script). Save an SCSS source before compiling; output is a user-selected separate CSS document. SVG preview uses the actual librsvg converter. Open the [SVG Designer](SVG-DESIGNER.md) to draw and edit vector geometry and path nodes. Source XML is parsed with DTD resolution disabled. Do not open untrusted resources or stylesheets.
