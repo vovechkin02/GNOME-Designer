@@ -1,0 +1,5 @@
+[
+  {"namespace":"ImageKitGtk","version":"2.0","classes":["ImageView"],"toolkit":4},
+  {"namespace":"MediaKitGtk","version":"1.0","classes":["MediaView","MediaControls"],"toolkit":4},
+  {"namespace":"MajorisUi","version":"0","classes":["Toolbar","ToolbarGroup"],"toolkit":4,"backend":"toolbar-abi"}
+]

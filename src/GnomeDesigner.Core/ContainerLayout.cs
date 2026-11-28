@@ -25,7 +25,7 @@ public static class ContainerLayout
     };
 
     public static bool IsFixed(bool gtk3, string type) => type == "GtkFixed" || gtk3 && type == "GtkLayout";
-    public static bool IsSequence(bool gtk3, string type) => type is "GtkBox" or "GtkListBox" or "GtkFlowBox" || gtk3 && type == "GtkButtonBox";
+    public static bool IsSequence(bool gtk3, string type) => type is "GtkBox" or "GtkListBox" or "GtkFlowBox" || gtk3 && type == "GtkButtonBox" || !gtk3 && type is ("MajorisUiToolbar" or "MajorisUiToolbarGroup");
 
     public static bool CanContain(bool gtk3, string type) => IsSequence(gtk3, type) || IsFixed(gtk3, type) || type is "GtkGrid" or "GtkPaned" or "GtkStack" or "GtkNotebook" or "GtkOverlay" or "GtkWindow" or "GtkApplicationWindow" or "GtkHeaderBar" or "GtkActionBar" or "GtkScrolledWindow" or "GtkFrame" or "GtkButton" or "GtkRevealer" or "GtkViewport" or "GtkAspectFrame" or "GtkListBoxRow" or "GtkFlowBoxChild" or "GtkExpander" or "GtkPopover" or "GtkSearchBar" || !gtk3 && type is ("GtkCenterBox" or "GtkStackPage" or "AdwApplicationWindow" or "AdwWindow" or "AdwBin" or "AdwToolbarView" or "AdwNavigationPage" or "AdwNavigationView" or "AdwNavigationSplitView" or "AdwOverlaySplitView" or "AdwHeaderBar" or "AdwPreferencesPage" or "AdwPreferencesGroup" or "AdwToastOverlay" or "AdwClamp" or "AdwClampScrollable" or "AdwStatusPage" or "AdwActionRow" or "AdwEntryRow" or "AdwExpanderRow" or "AdwViewStack" or "AdwViewStackPage");
 

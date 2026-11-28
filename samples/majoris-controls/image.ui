@@ -1,0 +1,12 @@
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="ImageKitView" id="sample">
+    <property name="fit-mode">contain</property>
+    <property name="allow-zoom">true</property>
+    <property name="allow-pan">true</property>
+    <property name="accessible-description">Designer sample color chart</property>
+    <property name="width-request">160</property>
+    <property name="height-request">96</property>
+    <accessibility><property name="label">Image preview</property></accessibility>
+  </object>
+</interface>

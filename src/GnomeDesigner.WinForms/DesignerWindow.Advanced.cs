@@ -229,6 +229,7 @@ internal sealed partial class DesignerWindow
     private void ClearNativeControls()
     {
         nativeControls = [];
+        nativeSamples = false;
         nativeControlRevision++;
         if (!rendering) _ = ConnectAsync(); else ScheduleRender();
     }

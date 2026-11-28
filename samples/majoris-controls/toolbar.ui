@@ -1,0 +1,32 @@
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkBox" id="root">
+    <property name="orientation">vertical</property>
+    <property name="spacing">8</property>
+    <child><object class="MajorisUiToolbar" id="sample_toolbar">
+      <property name="compact">true</property>
+      <property name="divider">true</property>
+      <child><object class="MajorisUiToolbarGroup" id="sample_group">
+        <child><object class="GtkButton" id="back">
+          <property name="icon-name">go-previous-symbolic</property>
+          <property name="valign">center</property>
+          <style><class name="majoris-toolbar-control"/><class name="majoris-toolbar-icon"/></style>
+          <accessibility><property name="label">Back</property></accessibility>
+        </object></child>
+        <child><object class="GtkButton" id="forward">
+          <property name="icon-name">go-next-symbolic</property>
+          <property name="valign">center</property>
+          <style><class name="majoris-toolbar-control"/><class name="majoris-toolbar-icon"/></style>
+          <accessibility><property name="label">Forward</property></accessibility>
+        </object></child>
+      </object></child>
+      <child><object class="GtkEntry" id="location">
+        <property name="placeholder-text">Sample location</property>
+        <property name="hexpand">true</property>
+        <property name="valign">center</property>
+        <style><class name="majoris-toolbar-field"/></style>
+      </object></child>
+    </object></child>
+    <child><object class="GtkLabel" id="caption"><property name="label">Native toolbar design fixture</property></object></child>
+  </object>
+</interface>

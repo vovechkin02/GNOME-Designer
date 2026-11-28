@@ -1,0 +1,30 @@
+--- a/ui/toolbar.vala
++++ b/ui/toolbar.vala
+@@ -54,8 +54,13 @@
+         Gtk.Widget[] watched={};
+         ulong[] handlers={};
+         bool refreshing=false;
+         public Toolbar() {
+-            Object(orientation: Gtk.Orientation.HORIZONTAL, spacing: 4);
++            Object();
++        }
++        // Initialize both the Vala creation method and GtkBuilder/g_object_new.
++        construct {
++            orientation = Gtk.Orientation.HORIZONTAL;
++            spacing = 4;
+             add_css_class("majoris-toolbar");
+             children_model=observe_children();
+             children_model.items_changed.connect(children_changed);
+@@ -183,6 +188,11 @@
+         GLib.ListModel children_model;
+         Gtk.Widget[] watched={};ulong[] handlers={};bool syncing=false;
+         public ToolbarGroup() {
+-            Object(orientation:Gtk.Orientation.HORIZONTAL,spacing:4,valign:Gtk.Align.CENTER);
++            Object();
++        }
++        construct {
++            orientation = Gtk.Orientation.HORIZONTAL;
++            spacing = 4;
++            valign = Gtk.Align.CENTER;
+             add_css_class("majoris-toolbar-group");
+             add_css_class("majoris-toolbar-native-group");

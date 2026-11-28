@@ -149,7 +149,7 @@ internal sealed partial class DesignerWindow : Form
         foreach (var name in DockLayout.ToolNames) showTool.DropDownItems.Add(Item(name, () => panels.ShowPanel(name)));
         workspace.DropDownItems.Insert(0, showTool);
         Group("Visual QA", Item("Compare GTK3 / GTK4 or light / dark", () => _ = ComparePreviewAsync()), Item("Save preview baseline", SaveBaseline), Item("Compare against baseline", CompareBaseline), Item("Accessibility audit", AuditAccessibility), Item("Display / text scale and contrast", ConfigurePreviewQuality), Item("Toggle focus overlay", ToggleFocusOverlay), Item("Focus next", () => _ = StepFocusAsync(false)), Item("Focus previous", () => _ = StepFocusAsync(true)), Item("Focus trace", ShowFocusTrace), Item("Text contrast calculator", ContrastCalculator), Item("Compare display sizes / text scale", () => _ = CompareQualityAsync()), Item("Run visual regression suite", () => _ = RunVisualSuiteAsync(false)), Item("Update visual suite baselines", () => _ = RunVisualSuiteAsync(true)));
-        Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Load trusted native controls", LoadNativeControls), Item("Clear native controls", ClearNativeControls), Item("Open SVG Designer", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
+        Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Load trusted native controls", LoadNativeControls), Item("Configure Majoris native controls", ConfigureMajorisControls), Item("Open Majoris control fixture", OpenNativeControlFixture), Item("Toggle native visual samples", () => { nativeSamples = !nativeSamples; ScheduleRender(); }), Item("Qualify Majoris native controls", () => _ = QualifyMajorisControlsAsync()), Item("Clear native controls", ClearNativeControls), Item("Open SVG Designer", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
         Group("Help", Item("About", () => MessageBox.Show(this, "GNOME-Designer\nVisual GTK and GNOME theme editing\n.NET 11 / WinForms", Text)));
         return menu;
     }
@@ -465,7 +465,7 @@ internal sealed partial class DesignerWindow : Form
             {
                 var scalar = p.Type is "gboolean" or "gchararray" or "gint" or "guint" or "gdouble" or "gfloat" or "glong" or "gulong" or "gint64" or "guint64" || p.Choices.Length > 0;
                 var references = ui.Objects.Where(o => IsAssignable(UiDocument.EffectiveType(o), p.Type) && UiDocument.IdOf(o).Length > 0 && o != node).Select(UiDocument.IdOf).ToArray();
-                if (p.Name is "action-name" or "action-target" or "application" or "css-classes") continue;
+                if (p.Name is "action-name" or "action-target" or "application" or "css-classes" or "session") continue;
                 listed.Add(p.Name);
                 var choices = p.Type == "gboolean" ? new[] { "true", "false" } : scalar ? p.Choices : references;
                 var existing = node.Elements("property").FirstOrDefault(prop => (string?)prop.Attribute("name") == p.Name);
@@ -476,7 +476,7 @@ internal sealed partial class DesignerWindow : Form
         {
             var name = (string?)prop.Attribute("name") ?? "";
             if (!listed.Add(name) || name == "") continue;
-            var editable = !prop.HasElements && !prop.Attributes().Any(a => a.Name.LocalName.StartsWith("bind-")) && name is not ("action-name" or "application" or "action-target");
+            var editable = !prop.HasElements && !prop.Attributes().Any(a => a.Name.LocalName.StartsWith("bind-")) && name is not ("action-name" or "application" or "action-target" or "session");
             model.Add(name, Category(name), "Existing XML property", () => prop.Value, editable ? value => ui.Set(node, name, value) : null);
         }
         var pageFields = ContainerLayout.PageFields(kind);
@@ -489,6 +489,8 @@ internal sealed partial class DesignerWindow : Form
             model.Add("Child " + field.Name, "Container layout", "Container-specific child property", () => ui.GetLayout(node, field), value => ui.SetLayout(node, field.Name, value), field.Choices, field.Default);
         if (frameRevision == revision && frame?.Widgets.FirstOrDefault(w => w.Key == selection) is { } geometry)
         {
+            if (!string.IsNullOrEmpty(geometry.NativeOrigin)) model.Add("Native origin", "Computed", "Registered native GType provider", () => geometry.NativeOrigin);
+            foreach (var pair in geometry.NativeValues ?? new Dictionary<string, string>()) model.Add("Native " + pair.Key, "Computed", "Observed native visual property", () => pair.Value);
             model.Add("Allocated width", "Computed", "Native allocated size", () => geometry.Width.ToString("0.##"));
             model.Add("Allocated height", "Computed", "Native allocated size", () => geometry.Height.ToString("0.##"));
             model.Add("Runtime CSS classes", "Computed", "Classes reported by GTK", () => string.Join(" ", geometry.Classes));
@@ -744,7 +746,7 @@ internal sealed partial class DesignerWindow : Form
             var cascadeSources = new CssSourceIndex(activeStyles);
             if (current != null && Path.GetExtension(current.Path).Equals(".scss", StringComparison.OrdinalIgnoreCase)) Log("Use Theme > Compile SCSS preview to produce a separate CSS file.");
             status.Text = "Rendering native GTK...";
-            var result = await client.RequestAsync<RenderFrame>(new { method = "render", xml, rootKey = galleryType == null && previewDoc == current ? RootKey(selection) : null, styles = activeStyles, resources = resourceFiles.ToArray(), adapters, nativeControls, state = galleryState, matrix = galleryMatrix, gallery = galleryType != null, rtl = rightToLeftPreview, dark = scheme.SelectedIndex == 1, textScale = TextScale, highContrast = settings.PreviewHighContrast, width = int.TryParse(previewWidth.Text, out var w) ? w : 800, height = int.TryParse(previewHeight.Text, out var h) ? h : 600 });
+            var result = await client.RequestAsync<RenderFrame>(new { method = "render", xml, rootKey = galleryType == null && previewDoc == current ? RootKey(selection) : null, styles = activeStyles, resources = resourceFiles.ToArray(), adapters, nativeControls, nativeSamples, state = galleryState, matrix = galleryMatrix, gallery = galleryType != null, rtl = rightToLeftPreview, dark = scheme.SelectedIndex == 1, textScale = TextScale, highContrast = settings.PreviewHighContrast, width = int.TryParse(previewWidth.Text, out var w) ? w : 800, height = int.TryParse(previewHeight.Text, out var h) ? h : 600 });
             if (version != revision || IsDisposed) return;
             inspectedSources = cascadeSources;
             focusTrace.Clear();

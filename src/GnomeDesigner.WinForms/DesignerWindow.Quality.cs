@@ -135,7 +135,7 @@ internal sealed partial class DesignerWindow
                 if (IsDisposed || version != revision) return;
                 status.Text = "Rendering " + variant.Name + "...";
                 await using var worker = new RendererClient(distro, gtk3 ? 3 : 4, variant.Scale, variant.High);
-                var result = await worker.RequestAsync<RenderFrame>(new { method = "render", xml, rootKey = root, styles = sheets, resources = resourceSnapshot, adapters = adapterSnapshot, nativeControls = controls, state, matrix, gallery, rtl, dark, width = variant.W, height = variant.H, textScale = variant.Text, highContrast = variant.High });
+                var result = await worker.RequestAsync<RenderFrame>(new { method = "render", xml, rootKey = root, styles = sheets, resources = resourceSnapshot, adapters = adapterSnapshot, nativeControls = controls, nativeSamples, state, matrix, gallery, rtl, dark, width = variant.W, height = variant.H, textScale = variant.Text, highContrast = variant.High });
                 if (IsDisposed || version != revision) return;
                 var cell = new Panel { Dock = DockStyle.Fill }; var preview = new PreviewCanvas { Dock = DockStyle.Fill, ReadOnlySelection = true }; preview.SetFrame(result);
                 var checks = PreviewQualityAudit.Inspect(result, new CssSourceIndex(sheets));

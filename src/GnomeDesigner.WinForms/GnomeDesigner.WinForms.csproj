@@ -11,6 +11,7 @@
     <InternalsVisibleTo Include="GnomeDesigner.WinForms.Tests" />
     <ProjectReference Include="../GnomeDesigner.Core/GnomeDesigner.Core.csproj" />
     <Content Include="../../renderers/**/*" Link="renderers/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../tools/qualify_controls.py" Link="tools/qualify_controls.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../tools/visual_suite.py" Link="tools/visual_suite.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/**/*" Link="samples/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

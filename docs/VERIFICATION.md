@@ -1,12 +1,12 @@
-# Verification checklist — 0.8.0
+# Verification checklist — 0.12.0
 
 ## Verified in source packaging environment
 
-See `STATIC-CHECKS.txt` for the actual checks. Python, shell, JavaScript module, project/XML and JSON syntax checks passed, along with solution project-reference checks. The container does not have .NET 11 or PyGObject, so neither the C# build nor native GTK tests could run. No Windows or GNOME Shell session was available. The seven independent Shell supervisor/staging tests and two visual suite tests passed using ImageMagick and mocked native captures; these do not qualify actual GTK screenshot production.
+See `STATIC-CHECKS.txt` for the actual checks. Independent tests and native GTK3 ABI fixtures passed as listed there. The packaging environment lacks .NET 11, PyGObject, GTK4 and the Majoris native libraries; the C# build, Windows UI, PyGObject protocol and actual Majoris native rendering are not qualified. An attempted ImageKit qualification produced explicit startup failures because PyGObject is absent. No Windows, GNOME Shell or provisioned VM session was available.
 
 ## Windows and WSL acceptance
 
-1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 51 core tests pass and the solution builds without errors.
+1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 84 core tests pass and the solution builds without errors.
 2. In Debian 13 WSL run `bash tools/install-renderers.sh` and `/usr/bin/python3 tests/test_renderer.py`. Confirm GTK3 and GTK4 capture, widget parent metadata, adapter substitution, disabled state, input, CSS ancestry, computed box metrics and native CSS tree dump.
 3. Launch the app; open the sample gallery; connect GTK4. Follow the 0.8.0 docking acceptance below; verify persisted split proportions and floating bounds. Toggle split view.
 4. Open an actual Majoris XML UI. Ctrl-click siblings, change a common margin, undo, wrap consecutive GtkBox children, drag a toolbox widget between siblings, and inspect the saved XML for preserved signals and resources. Test GtkPaned and GtkCenterBox in GTK4 and GtkPaned in GTK3.
@@ -94,3 +94,11 @@ Record Windows build output, native test results, target toolkit versions and ob
 - Follow ACCESSIBILITY-QUALITY.md. Edit a label and description, create/remove a relation, test a binding and multi-target relation, save and reopen, verify original source behavior and undo. Confirm GTK4 source hints are labeled, not native names. Test an unnamed icon button, intentionally ellipsized label, disabled control, focus delegation and hidden widget. Review contrast estimates with both native and unknown backgrounds; use manual color pairs for alpha/gradient cases.
 - Test forward and backward focus in the canvas, overlay on/off, actual theme focus visibility and trace reset after full render. Test the audit double-click and report export. Verify stale previews cannot be used as current native evidence.
 - Render at 1× and 2× with identical logical size. Confirm screenshot resolution doubles, selection/resize/move handles stay aligned, and pointer hit testing/keyboard forwarding are correct. Compare 100%, 150% and 200% text DPI, high contrast, light/dark, RTL and compact sizes; verify actual scale/DPI metadata, native text changes and size expansion diagnostics. Test scale toggling during document edits, existing Shell and VM canvases, and 100%, 150%, 200% Windows monitor scaling. Review the four-way comparison and run the six-case automated suite on Debian 13.
+
+## Additional 0.12.0 acceptance
+
+- Run `python3 tests/test_native_controls.py` (eight independent cases). Then run the .NET 11 build and core tests (84 registered) on Windows.
+- Install matching ImageKit/Media GTK typelibs and the GtkBuilder-compatible Toolbar library per `NATIVE-MAJORIS-CONTROLS.md`. Review/compile the optional upstream patch; run Majoris Theme tests separately.
+- Run the nine-case `tools/qualify_controls.py` suite with the real installed libraries, and separately with the actual Majoris light/dark CSS. Review every PNG and verify the report contains native property metadata, GTypes, positive allocations and correct scale. Do not infer native runtime qualification from mocked report tests.
+- In Windows configure each profile individually, open its fixture, inspect native origin and values, edit visual properties, undo/save and reopen. For Toolbar insert/reorder/reparent controls and inspect source XML. Confirm clearing native registration removes its toolbox entries and missing libraries report errors without substitutes.
+- Test normal, light/dark, RTL and high-DPI previews. ImageKit synthetic content should disappear when the opt-in sample mode is disabled on a normal document. Confirm idle Media does not attach a session or start playback.

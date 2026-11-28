@@ -1,0 +1,14 @@
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkBox" id="root">
+    <property name="orientation">vertical</property>
+    <property name="spacing">8</property>
+    <child><object class="MediaKitView" id="sample_view">
+      <property name="vexpand">true</property>
+      <accessibility><property name="label">Media preview</property></accessibility>
+    </object></child>
+    <child><object class="MediaKitControls" id="sample_controls">
+      <accessibility><property name="label">Media transport</property></accessibility>
+    </object></child>
+  </object>
+</interface>

@@ -8,6 +8,7 @@ import select
 import struct
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,7 +88,7 @@ def render_case(case, folder):
                'resources': [str((folder / path).resolve()) for path in case.get('resources', [])],
                'width': case.get('width', 400), 'height': case.get('height', 400),
                'dark': case.get('dark', False), 'rtl': case.get('rtl', False), 'gallery': case.get('gallery', False),
-               'state': case.get('state', 'normal'), 'matrix': case.get('matrix', False),
+               'nativeSamples': case.get('nativeSamples', False), 'state': case.get('state', 'normal'), 'matrix': case.get('matrix', False),
                'textScale': case.get('textScale', 100), 'highContrast': case.get('highContrast', False),
                'rootId': case.get('rootId'), 'adapters': case.get('adapters', {}), 'nativeControls': case.get('nativeControls', [])}
     scale = case.get('scale', 1)
@@ -95,38 +96,61 @@ def render_case(case, folder):
     command = ['xvfb-run', '-a', '-s', f'-screen 0 {screen} -nolisten tcp', 'env', 'GDK_BACKEND=x11', f'GDK_SCALE={scale}', f'ADW_DEBUG_HIGH_CONTRAST={int(case.get("highContrast", False))}',
                '/usr/bin/python3', str(ROOT / 'renderers/gtk_renderer.py'), '--gtk', str(case['toolkit'])]
     # EOF must arrive only after the GLib asynchronous capture response.
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True) as worker:
-        try:
-            def exchange(payload):
-                worker.stdin.write(json.dumps(payload) + '\n')
-                worker.stdin.flush()
-                if not select.select([worker.stdout], [], [], 45)[0]:
-                    raise TimeoutError('Renderer response timed out.')
-                line = worker.stdout.readline()
-                if not line:
-                    raise RuntimeError('Renderer exited without returning a frame.')
-                response = json.loads(line)
-                if 'error' in response:
-                    raise RuntimeError(response['error'])
-                return response['result']
-
-            result = exchange(request)
-            if case.get('focusSteps'):
-                focus = [result.get('quality', {}).get('focusKey')]
-                for _ in range(case['focusSteps']):
-                    step = exchange({'method': 'input', 'kind': 'focus-step', 'backwards': False})
-                    focus.append(step.get('quality', {}).get('focusKey'))
-                result['focusTrace'] = focus
-            return result
-        finally:
-            worker.stdin.close()
+    # Keep native stderr out of the JSON channel and retain diagnostic evidence.
+    with tempfile.TemporaryDirectory(prefix='designer-capture-') as temp:
+        diagnostic_path = Path(temp) / 'stderr.log'
+        with diagnostic_path.open('wb') as diagnostic, subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=diagnostic, text=True, start_new_session=True) as worker:
+            error = None
+            result = None
             try:
-                worker.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                import os
-                import signal
-                os.killpg(worker.pid, signal.SIGKILL)
-                worker.wait()
+                def exchange(payload):
+                    worker.stdin.write(json.dumps(payload) + '\n')
+                    worker.stdin.flush()
+                    if not select.select([worker.stdout], [], [], 45)[0]:
+                        raise TimeoutError('Renderer response timed out.')
+                    line = worker.stdout.readline()
+                    if not line:
+                        raise RuntimeError('Renderer exited without returning a frame.')
+                    response = json.loads(line)
+                    if 'error' in response:
+                        raise RuntimeError(response['error'])
+                    return response['result']
+
+                catalog = exchange({'method': 'catalog', 'nativeControls': request['nativeControls']}) if case.get('requireNativeCatalog') else None
+                result = exchange(request)
+                if catalog is not None:
+                    result['nativeCatalog'] = [entry for entry in catalog if entry.get('nativeOrigin')]
+                if case.get('focusSteps'):
+                    focus = [result.get('quality', {}).get('focusKey')]
+                    for _ in range(case['focusSteps']):
+                        step = exchange({'method': 'input', 'kind': 'focus-step', 'backwards': False})
+                        focus.append(step.get('quality', {}).get('focusKey'))
+                    result['focusTrace'] = focus
+            except Exception as failure:
+                error = failure
+            finally:
+                worker.stdin.close()
+                try:
+                    worker.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    import os
+                    import signal
+                    os.killpg(worker.pid, signal.SIGKILL)
+                    worker.wait()
+                    if error is None:
+                        error = RuntimeError('Renderer failed to exit cleanly.')
+            with diagnostic_path.open('rb') as log:
+                log.seek(max(0, diagnostic_path.stat().st_size - 16384))
+                diagnostics = log.read().decode('utf-8', errors='replace').strip()
+            if error is not None:
+                raise RuntimeError(f'{error}\n{diagnostics}'.strip()) from error
+            if worker.returncode != 0:
+                raise RuntimeError(f'Renderer exited with status {worker.returncode}.\n{diagnostics}'.strip())
+            if case.get('requireNativeCatalog'):
+                result['nativeDiagnostics'] = diagnostics
+            elif diagnostics:
+                print(diagnostics, file=sys.stderr)
+            return result
 
 
 def quality_checks(case, result, size):
