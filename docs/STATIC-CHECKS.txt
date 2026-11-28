@@ -1,15 +1,15 @@
-GNOME-Designer 0.7.0 packaging checks
+GNOME-Designer 0.8.0 packaging checks
 PASS: Python AST parsing of renderers, supervisor, VM bridge/helper, tools and tests.
 PASS: JSON parsing of manifests and configuration.
 PASS: XML parsing of solution, projects, props, UI files and SVG samples.
-PASS: Solution and project references resolve; .NET 11 target and 0.7.0 release metadata retained.
+PASS: Solution and project references resolve, including new Windows smoke-test project; .NET 11 target retained and version updated to 0.8.0.
 PASS: Shell syntax (bash -n) and JavaScript module syntax (node --input-type=module --check).
 PASS: 2 native SVG smoke tests via installed librsvg shared library and Cairo.
 PASS: 7 Shell supervisor tests.
 PASS: 2 visual suite tests (real ImageMagick comparison and mocked frame/baseline workflow).
 PASS: 11 VM tests (mocked transport and theme transactions).
 SKIPPED: 1 real GResource extraction/rebuild test (GLib command-line tools unavailable).
-PASS: 41 registered C# test cases, including 10 new token cases; test registration checked only.
-NOT RUN: .NET 11 compilation or any C# tests (SDK unavailable). New token scanner, graph, WinForms workspace, edits, refactoring and scheme preview filtering remain unqualified.
-NOT RUN: Actual WinForms interaction, WSL preview transport, GTK3/GTK4 worker integration, GNOME Shell, actual Majoris extensions or controls, libvirt/QEMU VM and GDM/lock-screen execution.
-Independent Python and native SVG smoke tests do not qualify the C# implementation.
+PASS: 51 registered C# core test cases, including 10 new docking cases; registration checked only.
+NOT RUN: .NET 11 compilation, C# core cases or Windows workspace smoke test (SDK and Windows desktop unavailable).
+NOT RUN: Native Windows docking/drag/auto-hide interaction, mixed-DPI movement, WSL preview transport, GTK3/GTK4 worker integration, GNOME Shell, actual Majoris extensions or controls, libvirt/QEMU VM and GDM/lock-screen execution.
+Independent Python and native SVG smoke tests do not qualify the new C# workspace implementation.

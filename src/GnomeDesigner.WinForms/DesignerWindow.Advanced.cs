@@ -10,13 +10,6 @@ internal sealed partial class DesignerWindow
     private SplitContainer? splitView;
     private Control? sourceHome;
 
-    private static void TrySplitter(SplitContainer split, int distance)
-    {
-        var length = split.Orientation == Orientation.Vertical ? split.Width : split.Height;
-        if (length > split.Panel1MinSize + split.Panel2MinSize + split.SplitterWidth)
-            split.SplitterDistance = Math.Clamp(distance, split.Panel1MinSize, length - split.Panel2MinSize - split.SplitterWidth);
-    }
-
     private bool IsAssignable(string type, string expected)
     {
         var visited = new HashSet<string>();

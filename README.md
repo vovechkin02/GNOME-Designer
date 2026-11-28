@@ -1,4 +1,4 @@
-# GNOME-Designer 0.7.0
+# GNOME-Designer 0.8.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,17 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.7.0
+## New in 0.8.0
+
+- **Workspace docking:** independently movable tool tabs, group dragging, arbitrary nested split trees, tab insertion and reordering, main workspace edge docking, compass and drop-region indicators.
+- **Floating workspaces:** multiple owned floating windows containing tab groups and nested splits; docking between windows and return-to-workspace on close.
+- **Auto-hide:** four edge strips, hover/click flyouts, pinning, independent hidden tools, context menu alternatives and restore/reset commands.
+- **Persistence:** versioned validated layout trees, proportional splitters, active tabs, window bounds, parked tools and last-home metadata; legacy four-slot migration and monitor bounds recovery.
+- **Qualification:** 10 additional core tests and an opt-in Windows live-control smoke test.
+
+See [Workspace docking](docs/WORKSPACE-DOCKING.md) for gestures, commands and limitations.
+
+## Previously in 0.7.0
 
 - **Theme token workspace:** repository-wide GTK named colors, CSS custom properties and simple Sass variables; exact definition/reference locations, static import diagnostics and transitive dependency/impact analysis.
 - **Variant editing:** explicit Shared/Light/Dark file assignments, source-backed aliases, light/dark swatches and opaque contrast estimates, batch editing, color picker, and explicit counterpart synchronization.
@@ -68,4 +78,4 @@ Open `samples/shell-preview-example.css`, choose Tools > Start integrated Shell 
 
 ## Scope and verification
 
-The tool does not implement application logic, event handler generation, production service execution or permanent host theme installation. Native loading is implemented for compatible trusted GI libraries; real Majoris custom library qualification, authoritative cascade/source provenance, arbitrary tab docking/auto-hide, full Shell theme replacement and exact hit-testing/keyboard forwarding, VM runtime qualification, guest actor inspection and advanced vector illustration features (see SVG Designer limitations) remain incomplete. See [feature inventory](docs/FEATURES.md), [preview setup](docs/PREVIEW.md) and [verification checklist](docs/VERIFICATION.md). Windows/WSL compilation and native execution were not available in the packaging environment.
+The tool does not implement application logic, event handler generation, production service execution or permanent host theme installation. Native loading is implemented for compatible trusted GI libraries; real Majoris custom library qualification, authoritative cascade/source provenance, Windows docking interaction qualification, full Shell theme replacement and exact hit-testing/keyboard forwarding, VM runtime qualification, guest actor inspection and advanced vector illustration features (see SVG Designer limitations) remain incomplete. See [feature inventory](docs/FEATURES.md), [preview setup](docs/PREVIEW.md) and [verification checklist](docs/VERIFICATION.md). Windows/WSL compilation and native execution were not available in the packaging environment.

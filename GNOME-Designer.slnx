@@ -5,5 +5,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/GnomeDesigner.Tests/GnomeDesigner.Tests.csproj" />
+    <Project Path="tests/GnomeDesigner.WinForms.Tests/GnomeDesigner.WinForms.Tests.csproj" />
   </Folder>
 </Solution>

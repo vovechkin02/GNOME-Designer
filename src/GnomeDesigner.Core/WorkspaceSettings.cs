@@ -12,6 +12,7 @@ public sealed class WorkspaceSettings
     public int Scheme { get; set; }
     public string Width { get; set; } = "800";
     public string Height { get; set; } = "600";
+    public DockLayout? Docking { get; set; }
     public Dictionary<string, string> DockLocations { get; set; } = new();
     public bool FilterPreviewByTokenVariant { get; set; }
     public Dictionary<string, ThemeVariant> TokenVariants { get; set; } = new(ThemeTokenGraph.PathComparer);

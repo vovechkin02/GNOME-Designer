@@ -8,6 +8,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="GnomeDesigner.WinForms.Tests" />
     <ProjectReference Include="../GnomeDesigner.Core/GnomeDesigner.Core.csproj" />
     <Content Include="../../renderers/**/*" Link="renderers/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../tools/visual_suite.py" Link="tools/visual_suite.py" CopyToOutputDirectory="PreserveNewest" />

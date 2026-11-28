@@ -34,7 +34,6 @@ internal sealed partial class DesignerWindow : Form
     private readonly DesignRules designRules;
     private readonly WorkspaceSettings settings;
     private readonly WorkspacePanels panels;
-    private readonly Dictionary<string, SplitContainer> splits = new();
     private readonly HashSet<string> multiSelection = new();
     private string galleryState = "normal";
     private bool rightToLeftPreview;
@@ -64,7 +63,8 @@ internal sealed partial class DesignerWindow : Form
     {
         try { settings = WorkspaceSettings.Load(); } catch (Exception) { settings = new(); }
         designRules = settings.Rules;
-        panels = new WorkspacePanels(this);
+        var documentHost = new Panel { Dock = DockStyle.Fill };
+        panels = new WorkspacePanels(this, documentHost);
         Text = "GNOME-Designer";
         Width = 1500;
         Height = 900;
@@ -74,17 +74,9 @@ internal sealed partial class DesignerWindow : Form
         var toolbar = BuildToolbar();
         var statusBar = new StatusStrip();
         statusBar.Items.Add(status);
-        var outer = Split(Orientation.Vertical, 245, 1400, 750);
-        var right = Split(Orientation.Vertical, 815, 1150, 750);
-        var leftTabs = new TabControl { Dock = DockStyle.Fill };
-        leftTabs.TabPages.Add(Page("Project", project));
-        var toolboxPage = Page("Toolbox", toolbox);
-        toolboxPage.Controls.Add(search);
-        leftTabs.TabPages.Add(toolboxPage);
-        outer.Panel1.Controls.Add(leftTabs);
-        outer.Panel2.Controls.Add(right);
-        var editor = Split(Orientation.Horizontal, 520, 810, 740);
-        right.Panel1.Controls.Add(editor);
+        var toolboxHost = new Panel { Dock = DockStyle.Fill };
+        toolboxHost.Controls.Add(toolbox);
+        toolboxHost.Controls.Add(search);
         var designPage = Page("Design", canvas);
         views.TabPages.Add(designPage);
         views.TabPages.Add(Page("Source", sourceEditor));
@@ -94,21 +86,17 @@ internal sealed partial class DesignerWindow : Form
         views.TabPages.Add(assetPage);
         InitializeShellCanvas();
         InitializeVmCanvas();
-        editor.Panel1.Controls.Add(views);
-        editor.Panel1.Controls.Add(documents);
-        var diagnostics = new TabControl { Dock = DockStyle.Fill };
-        diagnostics.TabPages.Add(Page("Problems", problems));
-        diagnostics.TabPages.Add(Page("Output", output));
-        editor.Panel2.Controls.Add(diagnostics);
-        var inspector = Split(Orientation.Horizontal, 240, 320, 740);
-        right.Panel2.Controls.Add(inspector);
-        var inspectorTabs = new TabControl { Dock = DockStyle.Fill };
-        inspectorTabs.TabPages.Add(Page("Outline", outline));
-        inspectorTabs.TabPages.Add(Page("CSS rules", rules));
-        inspectorTabs.TabPages.Add(Page("Tokens", tokens));
-        inspector.Panel1.Controls.Add(inspectorTabs);
-        inspector.Panel2.Controls.Add(properties);
-        Controls.Add(outer);
+        documentHost.Controls.Add(views);
+        documentHost.Controls.Add(documents);
+        panels.Register("Project", project);
+        panels.Register("Toolbox", toolboxHost);
+        panels.Register("Outline", outline);
+        panels.Register("CSS rules", rules);
+        panels.Register("Tokens", tokens);
+        panels.Register("Properties", properties);
+        panels.Register("Problems", problems);
+        panels.Register("Output", output);
+        Controls.Add(panels.Host);
         Controls.Add(statusBar);
         Controls.Add(toolbar);
         Controls.Add(menu);
@@ -116,12 +104,10 @@ internal sealed partial class DesignerWindow : Form
         menu.Dock = DockStyle.Top;
         toolbar.Dock = DockStyle.Top;
         statusBar.Dock = DockStyle.Bottom;
-        splits.Add("outer", outer); splits.Add("right", right); splits.Add("editor", editor); splits.Add("inspector", inspector);
-        panels.Register("Project / Toolbox", leftTabs); panels.Register("Outline / Styles", inspectorTabs); panels.Register("Properties", properties); panels.Register("Diagnostics", diagnostics);
         WireEvents();
         distribution.Text = settings.Distribution; toolkit.SelectedIndex = Math.Clamp(settings.Toolkit, 0, 1); scheme.SelectedIndex = Math.Clamp(settings.Scheme, 0, 1);
         previewWidth.Text = settings.Width; previewHeight.Text = settings.Height;
-        Shown += (_, _) => { panels.RestoreLocations(settings.DockLocations); foreach (var (name, distance) in settings.Splitters) if (splits.TryGetValue(name, out var split)) TrySplitter(split, distance); foreach (var (name, bounds) in settings.Floating) if (panels.Names.Contains(name)) panels.Toggle(name, bounds); };
+        Shown += (_, _) => Safe(() => panels.Initialize(settings));
         FillToolbox();
         FormClosing += OnClosing;
     }
@@ -156,7 +142,10 @@ internal sealed partial class DesignerWindow : Form
         Group("View", Item("Refresh preview", ScheduleRender, Keys.F5), Item("Control gallery", OpenGallery), Item("Preview toolbox control", PreviewControl), Item("Control state matrix", ShowGalleryMatrix), Item("Select preview state", ChooseGalleryState), Item("Toggle RTL preview", () => { rightToLeftPreview = !rightToLeftPreview; ScheduleRender(); }), Item("Zoom in", () => Zoom(.25f)), Item("Zoom out", () => Zoom(-.25f)), Item("Reset zoom", () => { canvas.Zoom = 1; canvas.Invalidate(); }));
         Group("Theme", Item("Load preview stylesheet", LoadStyles), Item("Clear preview styles", () => { styles.Clear(); ScheduleRender(); }), Item("Add CSS rule", AddRule), Item("Add CSS declaration", AddDeclaration), Item("Edit selected color", EditColor), Item("Design system settings", EditDesignRules), Item("Validate open documents", ValidateAll), Item("Validate repository", ValidateProject), Item("Correct current spacing / radius / duration", CorrectDesign), Item("Inspect selected widget style candidates", InspectStyles), Item("Inspect native CSS node tree", () => _ = InspectNativeCssAsync()), Item("Theme token workspace", OpenTokenWorkspace), Item("Toggle preview variant filtering", ToggleVariantPreview), Item("Find selected token usages", FindTokenUses), Item("Compile SCSS preview", () => _ = CompileScssAsync()));
         Group("Tools", Item("Connect GTK renderer", () => _ = ConnectAsync()), Item("Start integrated Shell preview", LaunchShellPreview), Item("Stop Shell preview", StopShellCanvas), Item("Inspect saved Shell actors", InspectShellActors), Item("System appearance / live VM", ShowVmCanvas), Item("Open VM / GDM reference capture", OpenReferenceCapture), Item("Shell / GDM preview guidance", ShellHelp));
-        Group("Workspace", Item("Float project / toolbox", () => panels.Toggle("Project / Toolbox")), Item("Float outline / styles", () => panels.Toggle("Outline / Styles")), Item("Float properties", () => panels.Toggle("Properties")), Item("Float diagnostics", () => panels.Toggle("Diagnostics")), Item("Restore docked panels", panels.RestoreDocked), Item("Reset dock layout", panels.Reset), Item("Split source and preview", ToggleSplitView));
+        var workspace = Group("Workspace", Item("Show and dock all tools", panels.RestoreDocked), Item("Reset dock layout", panels.Reset), Item("Split source and preview", ToggleSplitView));
+        var showTool = new ToolStripMenuItem("Show tool");
+        foreach (var name in DockLayout.ToolNames) showTool.DropDownItems.Add(Item(name, () => panels.ShowPanel(name)));
+        workspace.DropDownItems.Insert(0, showTool);
         Group("Visual QA", Item("Compare GTK3 / GTK4 or light / dark", () => _ = ComparePreviewAsync()), Item("Save preview baseline", SaveBaseline), Item("Compare against baseline", CompareBaseline), Item("Accessibility audit", AuditAccessibility), Item("Run visual regression suite", () => _ = RunVisualSuiteAsync(false)), Item("Update visual suite baselines", () => _ = RunVisualSuiteAsync(true)));
         Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Load trusted native controls", LoadNativeControls), Item("Clear native controls", ClearNativeControls), Item("Open SVG Designer", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
         Group("Help", Item("About", () => MessageBox.Show(this, "GNOME-Designer\nVisual GTK and GNOME theme editing\n.NET 11 / WinForms", Text)));
@@ -414,16 +403,15 @@ internal sealed partial class DesignerWindow : Form
         if (!CanCloseVm()) { e.Cancel = true; return; }
         try { foreach (var doc in open) if (!ConfirmClose(doc)) { e.Cancel = true; return; } }
         catch (Exception error) { Log(error.Message); e.Cancel = true; return; }
-        settings.Splitters = splits.ToDictionary(p => p.Key, p => p.Value.SplitterDistance);
         settings.Distribution = distribution.Text; settings.Toolkit = toolkit.SelectedIndex; settings.Scheme = scheme.SelectedIndex;
-        settings.Width = previewWidth.Text; settings.Height = previewHeight.Text; settings.Floating = panels.Snapshot(); settings.DockLocations = panels.SnapshotLocations();
+        settings.Width = previewWidth.Text; settings.Height = previewHeight.Text; settings.Docking = panels.Snapshot(); settings.Floating = new(); settings.DockLocations = new(); settings.Splitters = new();
         try { settings.Save(); } catch (Exception error) { Log(error.Message); }
-        panels.RestoreDocked();
         StopShellCanvas();
         StopVmCanvas();
         shellTimer.Dispose();
         debounce.Stop();
         if (renderer != null) _ = renderer.DisposeAsync();
+        panels.Shutdown();
     }
 
     private void FillToolbox()

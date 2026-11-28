@@ -1,10 +1,10 @@
-# GNOME-Designer 0.7.0 feature coverage
+# GNOME-Designer 0.8.0 feature coverage
 
-Source inventory, not runtime qualification. Existing 0.6.0 functionality is retained; this pass adds the repository token workspace. See VERIFICATION.md for actual checks.
+Source inventory, not runtime qualification. Existing 0.7.0 functionality is retained; this pass replaces fixed docking slots with a recursive workspace docking engine. See VERIFICATION.md for actual checks.
 
 | Area | Current implementation | Remaining limitations |
 |---|---|---|
-| Windows workspace | Docked/floating panel groups, drag-to-swap four dock slots, persistent placement, split XML/preview | Arbitrary split/tab docking, auto-hide and drag-tab docking remain incomplete |
+| Windows workspace | Independent tool tabs, recursive splits, group/tab dragging, center/edge docking, compass and outline indicators, nested floating split trees, edge auto-hide flyouts, hide/show/pin, validated persistent layout and legacy migration, split XML/preview | Native Windows drag, focus, DPI, accessibility and performance qualification outstanding; fixed flyout size, no named profiles or document-tab docking |
 | UI layout | Multi-selection, batch properties, wrap/unwrap, box insertion, span-aware grid insertion, atomic resize; GTK3 Box/Fixed/Paned/Stack/Overlay packing, GTK4 Grid/Overlay fields | Full layout-manager coverage, visual grid-cell placement and GTK4 absolute-position tools still needed |
 | XML | Undoable edits and source-preserving semantic handling | LINQ to XML may normalize lexical formatting; wrapper IDs are not updated in application code |
 | PropertyGrid | Native ranges, construct-only properties, enum/flag choices, references, color/font editors, child layout fields and native style metrics | Full flags/object graph editing and exhaustive dynamic layout metadata |
@@ -20,7 +20,7 @@ Source inventory, not runtime qualification. Existing 0.6.0 functionality is ret
 
 ## Implementation boundaries
 
-WinForms on .NET 11 and separate PyGObject preview workers are retained. Native CSS diagnostic output uses GTK's own debug representation and is intentionally not parsed as a stable schema. Candidate matching is independent of that diagnostic dump. Native control loading is opt-in and only for installed, trusted and design-safe GI libraries; it is not a sandbox or a production application runner. Docking is a four-slot swap mechanism, not a full IDE docking engine. Baseline comparisons are image-based and environment-dependent. No application logic generation or production service integration was added.
+WinForms on .NET 11 and separate PyGObject preview workers are retained. Native CSS diagnostic output uses GTK's own debug representation and is intentionally not parsed as a stable schema. Candidate matching is independent of that diagnostic dump. Native control loading is opt-in and only for installed, trusted and design-safe GI libraries; it is not a sandbox or a production application runner. Docking uses a purpose-built split/tab tree and retains existing live controls when rebuilding the Windows chrome; see [Workspace docking](WORKSPACE-DOCKING.md). Baseline comparisons are image-based and environment-dependent. No application logic generation or production service integration was added.
 
 The Shell canvas uses a separate GJS extension and Python supervisor. Frames and metadata are emitted together, and native screenshot-taken signals align measurements with captures. The CSS preview is an overlay, not a replacement for the base Shell theme. Only the selected source document is staged; changes in imported CSS and extension source trees may require restart. Trusted extensions are copied to the disposable profile and may execute code as the Linux user. They are not sandboxed.
 

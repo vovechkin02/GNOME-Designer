@@ -1,4 +1,4 @@
-# Verification checklist — 0.7.0
+# Verification checklist — 0.8.0
 
 ## Verified in source packaging environment
 
@@ -6,9 +6,9 @@ See `STATIC-CHECKS.txt` for the actual checks. Python, shell, JavaScript module,
 
 ## Windows and WSL acceptance
 
-1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 41 core tests pass and the solution builds without errors.
+1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 51 core tests pass and the solution builds without errors.
 2. In Debian 13 WSL run `bash tools/install-renderers.sh` and `/usr/bin/python3 tests/test_renderer.py`. Confirm GTK3 and GTK4 capture, widget parent metadata, adapter substitution, disabled state, input, CSS ancestry, computed box metrics and native CSS tree dump.
-3. Launch the app; open the sample gallery; connect GTK4. Float each panel group, close/reopen to dock, restart and verify persisted split sizes and floating bounds. Toggle split view.
+3. Launch the app; open the sample gallery; connect GTK4. Follow the 0.8.0 docking acceptance below; verify persisted split proportions and floating bounds. Toggle split view.
 4. Open an actual Majoris XML UI. Ctrl-click siblings, change a common margin, undo, wrap consecutive GtkBox children, drag a toolbox widget between siblings, and inspect the saved XML for preserved signals and resources. Test GtkPaned and GtkCenterBox in GTK4 and GtkPaned in GTK3.
 5. Load a theme CSS; choose a rule, add a catalog property, use the color/font dialog, inspect candidate styles, and find token references. Verify native parsing diagnostics and compare preview with the GTK inspector. Save and compile an SCSS fixture. Test conservative numeric correction and undo.
 6. Select GtkButton, GtkDropDown and GtkListView in the toolbox and use the state matrix and RTL. Compare toolkit/scheme variants using a widget available in both versions for toolkit comparison. Register a trusted compiled GResource and test a resource-backed image. Load `samples/design-adapters.json` using matching sample class names; confirm a substitution warning and preservation of original source.
@@ -20,7 +20,7 @@ Record Windows build output, native test results, target toolkit versions and ob
 
 ## Additional 0.3.0 acceptance
 
-- Drag each workspace group header onto another docked header; verify swap, float/redock, restart persistence and reset layout.
+- The original four-slot docking swap has been superseded by the 0.8.0 docking acceptance below.
 - Edit a GTK3 GtkFixed child coordinate and GtkBox packing, and GTK4 overlay measurement and clipping. Test grid insertion after a spanning widget. Check that resizing and wrapping/unwrapping undo in one operation, and special wrapper contents are rejected.
 - Inspect a nested widget with `window .group > button:hover` and conditional rules. Compare native CSS node diagnostics against GTK Inspector; verify computed padding and borders. Conditional and inherited candidates must not be interpreted as definitive cascade results.
 - Install a trusted custom widget library with GI metadata; use its real namespace/version/class in a native manifest, connect, check toolbox and native properties, render and clear the manifest. Test the intended Majoris ImageKit and Media libraries separately; the sample manifest is illustrative.
@@ -59,3 +59,12 @@ Record Windows build output, native test results, target toolkit versions and ob
 - Open the sample token repository and follow THEME-TOKENS.md. Assign Shared/Light/Dark files, inspect aliases and dependents, compare contrast, rename a token, synchronize its counterpart, undo/redo and review each affected file. Verify cancel leaves the files unchanged and Apply opens dirty documents without saving. Save and reopen only after reviewing all sources.
 - Test malformed CSS, missing imports, quoted token-like text, Sass namespaces/interpolation and name collisions. Verify unsafe renames are rejected and unsupported expressions remain unresolved.
 - Load the intended GTK entry stylesheets and enable preview variant filtering. Verify the light/dark native previews and comparison use the expected provider lists, including unsaved direct CSS. Save imported files and compile SCSS as required. Test GTK3 and GTK4 separately; no native runtime claim until verified.
+
+## Additional 0.8.0 acceptance
+
+- Compile and run the 51 core regression cases. The 10 new docking cases test default grouping, ordered tab insertion/merge, nested splits and pruning, document protection, floating split trees and restoration, auto-hide/hidden state, persistence, corruption rejection, legacy migration and 500 seeded transitions. Run the optional `tools/build.ps1 -WorkspaceSmoke` in an interactive Windows desktop session.
+- Drag Toolbox before/after Project; move it into the Outline group, then move the entire group. Check the tab insertion marker, compass, outline and correct selected tab. Split beside Properties on all four sides; split beside the central document and at each outer workspace edge. Check empty groups collapse. Try dropping on the document center and splitting a singleton against itself: no change. Cancel a drag using Escape, right-click and loss of capture.
+- Float one tab and an entire group; dock a third tool into the floating window, split it, reorder it, and dock it back to the main window. Close a floating window and verify its tools return. Test overlapping floating windows, dragging across Windows monitors and dropping outside all windows. Confirm docking does not interfere with existing GTK toolbox-to-preview and outline drag operations.
+- Auto-hide each tool at each edge, check strip labels, hover delay, click and keyboard focus, flyout dismissal, pin and context menus; test PropertyGrid modal editors from a flyout. Hide tools and restore via Workspace > Show tool. Restore all, reset, and verify source text, unsaved changes, selection, scroll state and preview remain intact. Check split source/preview while moving tools.
+- Resize splitters using mouse and keyboard and resize the main window. Restart with nested splits, floating windows, different selected tabs, hidden and auto-hidden tools. Verify proportions, tab order and monitor bounds. Remove a monitor and test off-screen recovery. Test 100%, 150% and mixed monitor DPI. Try invalid or unsupported-version layout JSON and a legacy 0.7.0 settings file (back up user settings before doing so). Verify reset does not alter non-layout preferences.
+- Close the application with an unsaved document, cancel close and confirm floating windows and controls still work; then save/discard and close. Verify the layout survives restart and the renderer/session cleanup still runs. Test GTK, Shell and VM previews while changing layout. Record native WinForms failures, focus issues, visual guide placement and mixed-DPI discrepancies before calling the feature qualified.
