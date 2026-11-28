@@ -59,6 +59,21 @@ class RendererTest(unittest.TestCase):
             self.assertAlmostEqual(child['y'] - fixed['y'], 24, delta=3)
             self.assertIn(keys['grid_button'], geometry)
             self.assertIn(keys['notebook_page'], geometry)
+            specialized = (ROOT / 'samples' / f'special-layout-gtk{toolkit}.ui').read_text()
+            result = request({'method': 'render', 'xml': specialized, 'width': 640, 'height': 480})
+            keys = {element.get('id'): f'n{index}' for index, element in enumerate(ET.fromstring(specialized).iter('object'))}
+            geometry = {widget['key']: widget for widget in result['widgets']}
+            wide = geometry[keys['wide']]
+            narrow = geometry[keys['narrow']]
+            self.assertEqual(wide['gridEvidence']['cell']['column'], 0)
+            self.assertEqual(narrow['gridEvidence']['cell']['column'], 1)
+            self.assertEqual(narrow['gridEvidence']['columnSpacing'], 6)
+            self.assertGreater(wide['width'], narrow['width'])
+            result = request({'method': 'render', 'xml': specialized, 'width': 640, 'height': 480, 'rtl': True})
+            geometry = {widget['key']: widget for widget in result['widgets']}
+            self.assertTrue(geometry[keys['wide']]['gridEvidence']['rtl'])
+            self.assertGreater(geometry[keys['wide']]['x'], geometry[keys['narrow']]['x'])
+
             adapted = '<interface><object class="ExampleCustomButton" id="sample"><property name="label">Adapter</property><property name="custom-value">42</property></object></interface>'
             result = request({'method': 'render', 'xml': adapted, 'gallery': True, 'state': 'disabled', 'rtl': True,
                               'adapters': {'ExampleCustomButton': 'GtkButton'}, 'width': 320, 'height': 240})

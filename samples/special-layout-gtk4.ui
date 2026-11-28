@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="Adw" version="1.7"/>
+  <object class="GtkWindow" id="special_window">
+    <property name="default-width">560</property><property name="default-height">440</property>
+    <property name="child"><object class="GtkBox" id="box">
+      <property name="orientation">vertical</property><property name="spacing">8</property>
+      <child><object class="GtkFrame" id="frame">
+        <property name="label-widget"><object class="GtkLabel" id="frame_label"><property name="label">Frame heading</property></object></property>
+        <property name="child"><object class="GtkEntry" id="frame_content"/></property>
+      </object></child>
+      <child><object class="GtkExpander" id="expander">
+        <property name="expanded">true</property>
+        <property name="label-widget"><object class="GtkLabel" id="expander_label"><property name="label">Details</property></object></property>
+        <property name="child"><object class="GtkLabel" id="expander_content"><property name="label">Expanded content</property></object></property>
+      </object></child>
+      <child><object class="GtkMenuButton" id="menu">
+        <property name="child"><object class="GtkLabel" id="menu_label"><property name="label">Menu</property></object></property>
+        <property name="popover"><object class="GtkPopover" id="popover"><property name="child"><object class="GtkLabel"><property name="label">Menu preview</property></object></property></object></property>
+      </object></child>
+      <child><object class="GtkNotebook" id="notebook">
+        <child><object class="GtkLabel" id="page"><property name="label">Page</property></object></child>
+        <child type="tab"><object class="GtkLabel" id="tab"><property name="label">General</property></object></child>
+        <child type="action-end"><object class="GtkButton" id="action"><property name="label">Add</property></object></child>
+      </object></child>
+      <child><object class="AdwBreakpointBin" id="responsive"><property name="child"><object class="AdwFlap" id="flap">
+        <property name="fold-policy">never</property>
+        <property name="flap"><object class="GtkLabel"><property name="label">Sidebar</property></object></property>
+        <property name="separator"><object class="GtkSeparator"><property name="orientation">vertical</property></object></property>
+        <property name="content"><object class="AdwCarousel" id="carousel"><child><object class="GtkLabel"><property name="label">First</property></object></child><child><object class="GtkLabel"><property name="label">Second</property></object></child></object></property>
+      </object></property></object></child>
+      <child><object class="GtkGrid" id="grid">
+        <property name="column-spacing">6</property>
+        <child><object class="GtkLabel" id="wide"><property name="width-request">140</property><property name="label">Wide</property><layout><property name="column">0</property><property name="row">0</property></layout></object></child>
+        <child><object class="GtkLabel" id="narrow"><property name="width-request">50</property><property name="label">Narrow</property><layout><property name="column">1</property><property name="row">0</property></layout></object></child>
+        <child><object class="GtkLabel" id="lower"><property name="label">Lower</property><layout><property name="column">0</property><property name="row">1</property></layout></object></child>
+      </object></child>
+    </object></property>
+  </object>
+  <object class="GtkAssistant" id="assistant">
+    <child><object class="GtkAssistantPage" id="assistant_page"><property name="title">Introduction</property><property name="page-type">intro</property><property name="complete">true</property><property name="child"><object class="GtkLabel"><property name="label">Welcome</property></object></property></object></child>
+  </object>
+</interface>

@@ -14,6 +14,7 @@ from pathlib import Path
 import gi
 from css_staging import stage_css
 from native_controls import NativeRegistry, sample_pixels
+from layout_metadata import grid_evidence, child_metadata
 from preview_quality import validate_scale, physical_size, physical_point, png_dimensions
 
 parser = argparse.ArgumentParser()
@@ -48,6 +49,8 @@ class Renderer:
         self.css_source_paths = {}
         self.resources = []
         self.parent_keys = {}
+        self.source_types = {}
+        self.explicit_layout = set()
         self.adapters = {}
         self.objects = {}
         self.warnings = []
@@ -163,6 +166,8 @@ class Renderer:
         self.builder = None
         self.objects.clear()
         self.parent_keys.clear()
+        self.source_types.clear()
+        self.explicit_layout.clear()
         self.accessible_source.clear()
         for resource in self.resources:
             Gio.resources_unregister(resource)
@@ -256,6 +261,9 @@ class Renderer:
                 parent = parents.get(parent)
             self.parent_keys[key] = keys.get(parent)
             kind = node.get('class')
+            self.source_types[key] = kind
+            if node.find('layout/property') is not None:
+                self.explicit_layout.add(key)
             if kind not in self.types and kind in self.adapters:
                 replacement = self.adapters[kind]
                 cls = self.types.get(replacement)
@@ -277,14 +285,24 @@ class Renderer:
                         node.remove(prop)
                         self.warnings.append(f'{kind}: production session omitted from visual preview.')
             # Disallow arbitrary GtkBuilder-instantiated nonvisual services.
-            safe = {'GtkAdjustment', 'GtkStringList', 'GtkListStore', 'GtkTreeStore', 'GtkTextBuffer', 'GtkEntryBuffer', 'GtkSizeGroup', 'GtkSingleSelection', 'GtkMultiSelection', 'GtkNoSelection', 'GtkSignalListItemFactory', 'GtkListItemFactory', 'GtkFilterListModel', 'GtkSortListModel', 'GtkTreeListModel', 'GtkSelectionFilterModel', 'GtkCustomFilter', 'GtkCustomSorter', 'GtkStackPage', 'GtkNotebookPage', 'GtkColumnViewColumn', 'GtkBuilderListItemFactory', 'GtkShortcutController', 'GtkEventControllerMotion', 'GtkEventControllerKey', 'GtkGestureClick', 'AdwTabPage', 'AdwViewStackPage', 'AdwComboRow', 'AdwBreakpoint', 'AdwBreakpointBin', 'AdwClampLayout', 'GtkFileFilter'}
+            safe = {'GtkAdjustment', 'GtkStringList', 'GtkListStore', 'GtkTreeStore', 'GtkTextBuffer', 'GtkEntryBuffer', 'GtkSizeGroup', 'GtkSingleSelection', 'GtkMultiSelection', 'GtkNoSelection', 'GtkSignalListItemFactory', 'GtkListItemFactory', 'GtkFilterListModel', 'GtkSortListModel', 'GtkTreeListModel', 'GtkSelectionFilterModel', 'GtkCustomFilter', 'GtkCustomSorter', 'GtkStackPage', 'GtkAssistantPage', 'GtkNotebookPage', 'GtkColumnViewColumn', 'GtkBuilderListItemFactory', 'GtkShortcutController', 'GtkEventControllerMotion', 'GtkEventControllerKey', 'GtkGestureClick', 'AdwTabPage', 'AdwViewStackPage', 'AdwComboRow', 'AdwBreakpoint', 'AdwBreakpointBin', 'GtkFileFilter'}
             # ATK properties are permitted only on an existing widget's accessible internal child.
             accessible_child = (not GTK4 and kind == 'AtkObject' and parent is not None
                                 and parents.get(node) is not None
                                 and parents[node].get('internal-child') == 'accessible'
                                 and self.types.get(parent.get('class')) is not None
                                 and self.is_widget(self.types[parent.get('class')]))
-            if not self.is_widget(cls) and kind not in safe and not accessible_child:
+            # Layout managers are visual-only GObjects. Permit concrete known or explicitly
+            # registered manager types only as a widget's layout-manager property.
+            wrapper = parents.get(node)
+            layout_manager = (GTK4 and wrapper is not None and wrapper.tag == 'property'
+                              and wrapper.get('name') == 'layout-manager' and parent is not None
+                              and self.types.get(parent.get('class')) is not None
+                              and self.is_widget(self.types[parent.get('class')])
+                              and GObject.type_is_a(self.gtype(cls), Gtk.LayoutManager.__gtype__)
+                              and not GObject.type_test_flags(self.gtype(cls), GObject.TypeFlags.ABSTRACT)
+                              and (kind in ('GtkBoxLayout', 'GtkBinLayout', 'GtkCenterLayout', 'GtkGridLayout', 'GtkFixedLayout', 'GtkOverlayLayout', 'GtkConstraintLayout', 'AdwClampLayout', 'AdwWrapLayout') or kind in self.native_types))
+            if not self.is_widget(cls) and kind not in safe and not accessible_child and not layout_manager:
                 raise ValueError(f'Nonvisual type {kind} is not supported by the preview allowlist.')
             for attr in ('constructor', 'type-func'):
                 if attr in node.attrib:
@@ -601,6 +619,32 @@ class Renderer:
                 continue
         return result
 
+    def layout_evidence(self, widget, key):
+        """Only trust direct native parent relationships, not substitutions or internal wrappers."""
+        parent_key = self.parent_keys.get(key)
+        if parent_key is None or self.source_types.get(key) != widget.__gtype__.name:
+            return None, None
+        parent = self.builder.get_object(self.objects[parent_key])
+        if (not isinstance(parent, Gtk.Widget) or widget.get_parent() != parent
+                or self.source_types.get(parent_key) != parent.__gtype__.name):
+            return None, None
+        grid, layout = None, None
+        try:
+            grid = grid_evidence(Gtk, GTK4, parent, widget)
+            # GTK emits critical diagnostics if get_layout_child is used on a manager
+            # without a child type. Request only when Builder already accepted explicit
+            # per-child layout properties; standard grid/fixed/overlay have static adapters.
+            if GTK4 and key in self.explicit_layout and not isinstance(parent, (Gtk.Grid, Gtk.Fixed, Gtk.Overlay)):
+                manager = parent.get_layout_manager()
+                if manager is not None:
+                    child = manager.get_layout_child(widget)
+                    if child is not None:
+                        layout = child_metadata(GObject, manager, child, self.scalar)
+                        layout['parentKey'] = parent_key
+        except (AttributeError, TypeError, RuntimeError, ValueError, OverflowError):
+            pass
+        return grid, layout
+
     def capture(self):
         if not self.window:
             raise ValueError('Render a widget first.')
@@ -637,7 +681,8 @@ class Renderer:
                 color = context.get_color() if GTK4 else context.get_color(widget.get_state_flags())
                 description = widget.get_pango_context().get_font_description()
                 state = str(widget.get_state_flags())
-                bounds.append({'key': key, 'type': widget.__gtype__.name, 'x': x, 'y': y, 'width': w, 'height': h, 'classes': classes, 'foreground': color.to_string(), 'font': description.to_string() if description else '', 'state': state, 'cssName': self.css_node(widget)['name'], 'ancestry': self.css_ancestry(widget), 'computedStyle': self.computed_style(widget), 'parentKey': self.parent_keys.get(key), 'orientation': self.scalar(widget.get_orientation()) if hasattr(widget, 'get_orientation') else '', 'accessibility': self.safe_accessibility(widget, key), 'nativeOrigin': self.native_types.get(widget.__gtype__.name, ''), 'nativeValues': self.native_values(widget)})
+                grid, layout = self.layout_evidence(widget, key)
+                bounds.append({'gridEvidence': grid, 'layoutEvidence': layout, 'key': key, 'type': widget.__gtype__.name, 'x': x, 'y': y, 'width': w, 'height': h, 'classes': classes, 'foreground': color.to_string(), 'font': description.to_string() if description else '', 'state': state, 'cssName': self.css_node(widget)['name'], 'ancestry': self.css_ancestry(widget), 'computedStyle': self.computed_style(widget), 'parentKey': self.parent_keys.get(key), 'orientation': self.scalar(widget.get_orientation()) if hasattr(widget, 'get_orientation') else '', 'accessibility': self.safe_accessibility(widget, key), 'nativeOrigin': self.native_types.get(widget.__gtype__.name, ''), 'nativeValues': self.native_values(widget)})
             except (TypeError, AttributeError, RuntimeError):
                 continue
         high_contrast = Adw.StyleManager.get_default().get_high_contrast() if GTK4 else Gtk.Settings.get_default().get_property('gtk-theme-name') == 'HighContrast'

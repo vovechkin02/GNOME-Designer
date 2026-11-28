@@ -27,7 +27,13 @@ internal sealed partial class DesignerWindow
         ChildPlacement? placement = null;
         if (ContainerLayout.IsFixed(ui.IsGtk3, kind) && bounds != null)
             placement = new ChildPlacement(X: checked((int)Math.Round(native.X - bounds.X)), Y: checked((int)Math.Round(native.Y - bounds.Y)));
-        else if (!ChoosePlacement(container, out placement, kind == "GtkGrid" && target != container && UiDocument.ParentOf(target) == container ? model.GetGridPlacement(target) with { ColumnSpan = 1, RowSpan = 1 } : null)) return;
+        else
+        {
+            var initial = kind == "GtkGrid" ? NativeGridPlacement.Suggest(model.GridChildren(container), currentFrame.Widgets, model.KeyOf(container), native.X, native.Y) : null;
+            if (initial == null && kind == "GtkGrid" && target != container && UiDocument.ParentOf(target) == container)
+                initial = model.GetGridPlacement(target) with { ColumnSpan = 1, RowSpan = 1 };
+            if (!ChoosePlacement(container, out placement, initial)) return;
+        }
         if (ContainerLayout.IsSequence(model.IsGtk3, kind) && target != container && UiDocument.ParentOf(target) == container)
         {
             var siblings = container.Elements("child").Select(c => c.Element("object")).OfType<XElement>().ToArray();
@@ -134,17 +140,9 @@ internal sealed partial class DesignerWindow
         }
         if (UiDocument.EffectiveType(parent) != "GtkGrid") return;
         var initial = model.GetGridPlacement(node);
-        // A pointer over an existing native child suggests its logical cell; the user confirms in the grid editor.
-        foreach (var child in model.GridChildren(parent))
-        {
-            if (child.Key == key) continue;
-            var bounds = frame?.Widgets.FirstOrDefault(w => w.Key == child.Key);
-            if (bounds != null && end.X >= bounds.X && end.X < bounds.X + bounds.Width && end.Y >= bounds.Y && end.Y < bounds.Y + bounds.Height)
-            {
-                initial = initial with { Column = child.Cell.Column, Row = child.Cell.Row };
-                break;
-            }
-        }
+        // Keep the selected widget's span; use native track evidence only when both axes resolve.
+        if (frame != null && NativeGridPlacement.Suggest(model.GridChildren(parent), frame.Widgets, model.KeyOf(parent), end.X, end.Y) is { } suggestion)
+            initial = initial with { Column = suggestion.Column, Row = suggestion.Row };
         if (ChoosePlacement(parent, out var placement, initial, key) && placement?.Grid is { } grid) model.PlaceGrid(node, grid);
     }
 }

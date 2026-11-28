@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk+" version="3.24"/>
+  <object class="GtkWindow" id="special_window">
+    <property name="default-width">500</property>
+    <property name="default-height">350</property>
+    <child><object class="GtkVBox" id="box">
+      <child><object class="GtkFrame" id="frame">
+        <child type="label"><object class="GtkLabel" id="frame_label"><property name="label">Frame heading</property></object></child>
+        <child><object class="GtkEntry" id="frame_content"/></child>
+      </object></child>
+      <child><object class="GtkExpander" id="expander">
+        <property name="expanded">true</property>
+        <child type="label"><object class="GtkLabel" id="expander_label"><property name="label">Details</property></object></child>
+        <child><object class="GtkLabel" id="expander_content"><property name="label">Expanded content</property></object></child>
+      </object></child>
+      <child><object class="GtkNotebook" id="notebook">
+        <child><object class="GtkLabel" id="page"><property name="label">Page</property></object></child>
+        <child type="tab"><object class="GtkLabel" id="tab"><property name="label">General</property></object></child>
+        <child type="action-end"><object class="GtkButton" id="action"><property name="label">Add</property></object></child>
+      </object></child>
+      <child><object class="GtkGrid" id="grid">
+        <property name="column-spacing">6</property>
+        <child><object class="GtkLabel" id="wide"><property name="width-request">140</property><property name="label">Wide</property></object><packing><property name="left-attach">0</property><property name="top-attach">0</property></packing></child>
+        <child><object class="GtkLabel" id="narrow"><property name="width-request">50</property><property name="label">Narrow</property></object><packing><property name="left-attach">1</property><property name="top-attach">0</property></packing></child>
+        <child><object class="GtkLabel" id="lower"><property name="label">Lower</property></object><packing><property name="left-attach">0</property><property name="top-attach">1</property></packing></child>
+      </object></child>
+    </object></child>
+  </object>
+  <object class="GtkAssistant" id="assistant">
+    <child><object class="GtkLabel" id="assistant_page"><property name="label">Welcome</property></object><packing><property name="title">Introduction</property><property name="page-type">intro</property><property name="complete">true</property></packing></child>
+    <child><object class="GtkLabel" id="assistant_next"><property name="label">Review</property></object><packing><property name="title">Review</property><property name="page-type">confirm</property></packing></child>
+  </object>
+</interface>

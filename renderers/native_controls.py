@@ -89,9 +89,11 @@ class NativeRegistry:
         return result
 
     def add(self, result, gtype, namespace, name, backend):
-        if (not self.gobject.type_is_a(gtype, self.gtk.Widget.__gtype__)
-                or self.gobject.type_test_flags(gtype, self.gobject.TypeFlags.ABSTRACT)):
-            raise ValueError(f'{namespace}.{name} is not a concrete GTK widget.')
+        widget = self.gobject.type_is_a(gtype, self.gtk.Widget.__gtype__)
+        layout_type = getattr(self.gtk, 'LayoutManager', None) if self.toolkit == 4 else None
+        manager = not widget and backend == 'gi' and layout_type is not None and self.gobject.type_is_a(gtype, layout_type.__gtype__)
+        if (not widget and not manager) or self.gobject.type_test_flags(gtype, self.gobject.TypeFlags.ABSTRACT):
+            raise ValueError(f'{namespace}.{name} is not a concrete GTK widget or trusted GTK4 layout manager.')
         if gtype.name in result:
             raise ValueError(f'Duplicate native GType {gtype.name}.')
         result[gtype.name] = (gtype, f'{namespace}.{name} ({backend})')

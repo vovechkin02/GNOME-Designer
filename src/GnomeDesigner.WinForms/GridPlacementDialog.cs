@@ -2,7 +2,7 @@ using GnomeDesigner.Core;
 
 namespace GnomeDesigner.WinForms;
 
-/// <summary>Edits logical grid cells rather than guessing GTK track sizes from screenshots.</summary>
+/// <summary>Confirms logical grid cells, including suggestions derived from native allocations.</summary>
 internal sealed class GridPlacementDialog : Form
 {
     private readonly (string Key, GridPlacement Cell)[] occupied;
@@ -87,7 +87,7 @@ internal sealed class GridPlacementDialog : Form
             var placement = Placement;
             placement.Validate();
             if (occupied.Any(c => c.Cell.Intersects(placement))) { message = "The selection overlaps an existing child."; return false; }
-            message = "Blue: proposed span. Gray: occupied. Click a cell or enter exact coordinates (including outside the overview).";
+            message = "Blue: proposed span. Gray: occupied. Initial native placement is a suggestion; click a cell or enter exact coordinates.";
             return true;
         }
         catch (Exception error) when (error is ArgumentException or OverflowException) { message = error.Message; return false; }

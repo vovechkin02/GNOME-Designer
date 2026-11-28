@@ -1,4 +1,4 @@
-# GNOME-Designer 0.13.0
+# GNOME-Designer 0.14.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,14 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.13.0
+## New in 0.14.0
+
+- **Specialized containers:** GTK3/GTK4 Frame and Expander label/content slots, GTK4 MenuButton popover/content, Notebook action slots, Assistant page metadata, legacy HBox/VBox packing, AdwFlap slots, AdwCarousel and AdwWrapBox sequence editing, AdwBreakpointBin content and GtkTreeExpander child support.
+- **Native grid placement:** GTK3/GTK4 workers return native attachment coordinates, fill alignment, direction, homogeneity and spacing. The canvas suggests cells from native allocations, including empty intersections, unequal tracks and RTL. Ambiguous axes fall back to the logical editor.
+- **GTK4 native layout-child metadata:** registered, trusted layout managers and existing ordinary children with explicit layout metadata can expose supported scalar child properties. Read-only, bound, complex and stale values are protected; arbitrary custom insertion is not inferred.
+- **Qualification:** eight new C# regression cases, two independent layout evidence cases, one registry case, a new native GTK3 fixture test and expanded GTK3/GTK4 integration checks. See [GTK layout adapters](docs/GTK-LAYOUT.md) and `samples/special-layout-gtk3.ui` / `samples/special-layout-gtk4.ui`.
+
+## Previously in 0.13.0
 
 - **Advanced vector selection:** Ctrl/Shift-click, marquee and select-all, shared bounding boxes, batch move, resize, rotate and delete, plus numeric root geometry bounds.
 - **Arrangement:** align six edges/centers, distribute horizontal or vertical centers or equal gaps; curve extrema and transformed geometry bounds are evaluated in root coordinates.

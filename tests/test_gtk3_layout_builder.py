@@ -70,6 +70,69 @@ class Gtk3LayoutBuilderTest(unittest.TestCase):
         finally:
             self.gobject.g_object_unref(builder)
 
+    def test_specialized_fixture(self):
+        gtk = self.gtk
+        for name in ('gtk_frame_get_label_widget', 'gtk_expander_get_label_widget', 'gtk_bin_get_child'):
+            getattr(gtk, name).argtypes = [c.c_void_p]
+            getattr(gtk, name).restype = c.c_void_p
+        gtk.gtk_notebook_get_action_widget.argtypes = [c.c_void_p, c.c_int]
+        gtk.gtk_notebook_get_action_widget.restype = c.c_void_p
+        gtk.gtk_assistant_get_n_pages.argtypes = [c.c_void_p]
+        gtk.gtk_assistant_get_n_pages.restype = c.c_int
+        gtk.gtk_assistant_get_page_title.argtypes = [c.c_void_p, c.c_void_p]
+        gtk.gtk_assistant_get_page_title.restype = c.c_char_p
+        gtk.gtk_assistant_get_page_complete.argtypes = [c.c_void_p, c.c_void_p]
+        gtk.gtk_assistant_get_page_complete.restype = c.c_int
+        builder = gtk.gtk_builder_new()
+        error = c.c_void_p()
+        try:
+            self.assertTrue(gtk.gtk_builder_add_from_file(builder, str(ROOT / 'samples/special-layout-gtk3.ui').encode(), c.byref(error)))
+            self.assertFalse(error.value)
+            def obj(name):
+                return gtk.gtk_builder_get_object(builder, name.encode())
+            self.assertEqual(gtk.gtk_frame_get_label_widget(obj('frame')), obj('frame_label'))
+            self.assertEqual(gtk.gtk_bin_get_child(obj('frame')), obj('frame_content'))
+            self.assertEqual(gtk.gtk_expander_get_label_widget(obj('expander')), obj('expander_label'))
+            self.assertEqual(gtk.gtk_bin_get_child(obj('expander')), obj('expander_content'))
+            self.assertEqual(gtk.gtk_notebook_get_action_widget(obj('notebook'), 1), obj('action'))
+            self.assertEqual(gtk.gtk_notebook_get_n_pages(obj('notebook')), 1)
+            self.assertEqual(gtk.gtk_assistant_get_n_pages(obj('assistant')), 2)
+            self.assertEqual(gtk.gtk_assistant_get_page_title(obj('assistant'), obj('assistant_page')), b'Introduction')
+            self.assertTrue(gtk.gtk_assistant_get_page_complete(obj('assistant'), obj('assistant_page')))
+            self.assertFalse(gtk.gtk_assistant_get_page_complete(obj('assistant'), obj('assistant_next')))
+            # Native logical allocations: unequal tracks, an empty intersection and RTL.
+            gtk.gtk_widget_show_all.argtypes = [c.c_void_p]
+            gtk.gtk_widget_get_allocated_width.argtypes = [c.c_void_p]
+            gtk.gtk_widget_get_allocated_width.restype = c.c_int
+            gtk.gtk_widget_translate_coordinates.argtypes = [c.c_void_p, c.c_void_p, c.c_int, c.c_int, c.POINTER(c.c_int), c.POINTER(c.c_int)]
+            gtk.gtk_widget_translate_coordinates.restype = c.c_int
+            gtk.gtk_widget_set_direction.argtypes = [c.c_void_p, c.c_int]
+            gtk.gtk_events_pending.restype = c.c_int
+            gtk.gtk_main_iteration_do.argtypes = [c.c_int]
+            import time
+            def flush():
+                for _ in range(20):
+                    while gtk.gtk_events_pending():
+                        gtk.gtk_main_iteration_do(0)
+                    time.sleep(.005)
+            def position(name):
+                x, y = c.c_int(), c.c_int()
+                self.assertTrue(gtk.gtk_widget_translate_coordinates(obj(name), obj('grid'), 0, 0, c.byref(x), c.byref(y)))
+                return x.value, y.value
+            gtk.gtk_widget_show_all(obj('special_window'))
+            flush()
+            self.assertGreater(gtk.gtk_widget_get_allocated_width(obj('wide')), gtk.gtk_widget_get_allocated_width(obj('narrow')))
+            self.assertLess(position('wide')[0], position('narrow')[0])
+            self.assertGreater(position('lower')[1], position('wide')[1])
+            self.assertEqual(position('narrow')[0] - position('wide')[0] - gtk.gtk_widget_get_allocated_width(obj('wide')), 6)
+            gtk.gtk_widget_set_direction(obj('grid'), 2)  # GTK_TEXT_DIR_RTL
+            flush()
+            self.assertGreater(position('wide')[0], position('narrow')[0])
+            gtk.gtk_widget_destroy(obj('special_window'))
+            gtk.gtk_widget_destroy(obj('assistant'))
+        finally:
+            self.gobject.g_object_unref(builder)
+
 
 if __name__ == '__main__':
     unittest.main()

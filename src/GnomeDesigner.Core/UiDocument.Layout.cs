@@ -68,6 +68,50 @@ public sealed partial class UiDocument
                 RequireFree(parent, slot == "titlebar" ? "titlebar" : "child", slot == "titlebar" ? "titlebar" : null, slot == "content");
                 wrapper = TypedChild(slot == "titlebar" ? "titlebar" : null, node);
                 break;
+            case "GtkFrame":
+            case "GtkExpander":
+                slot ??= "content";
+                if (slot == "label")
+                {
+                    RequireFree(parent, "label-widget", "label");
+                    if (parent.Elements("property").Any(p => (string?)p.Attribute("name") == "label"))
+                        throw new InvalidOperationException("Remove the existing text label before inserting a label widget.");
+                    wrapper = IsGtk3 ? TypedChild("label", node) : Property("label-widget", node);
+                }
+                else
+                {
+                    RequireFree(parent, "child", null, true);
+                    wrapper = IsGtk3 ? TypedChild(null, node) : Property("child", node);
+                }
+                break;
+            case "GtkMenuButton":
+                slot ??= "popover";
+                if (slot == "popover")
+                {
+                    if (TypeOf(node) is not ("GtkPopover" or "GtkPopoverMenu")) throw new InvalidOperationException("The popover slot requires GtkPopover or GtkPopoverMenu.");
+                    RequireFree(parent, "popover", "popover");
+                    if (Occupied(parent, "menu-model", null)) throw new InvalidOperationException("Remove the existing menu model before adding a popover.");
+                    wrapper = Property("popover", node);
+                }
+                else
+                {
+                    RequireFree(parent, "child", null, true);
+                    if (Occupied(parent, "label", null) || Occupied(parent, "icon-name", null)) throw new InvalidOperationException("Remove the existing label or icon before adding custom content.");
+                    wrapper = Property("child", node);
+                }
+                break;
+            case "AdwFlap":
+                slot ??= "content";
+                RequireFree(parent, slot, slot, slot == "content");
+                wrapper = Property(slot, node);
+                break;
+            case "GtkAssistant" when IsGtk3:
+                wrapper = TypedChild(null, node);
+                wrapper.Add(new XElement("packing", Property("title", TypeOf(node)), Property("page-type", "content")));
+                break;
+            case "GtkAssistant":
+                wrapper = TypedChild(null, TypeOf(node) == "GtkAssistantPage" ? node : new XElement("object", new XAttribute("class", "GtkAssistantPage"), Property("title", TypeOf(node)), Property("child", node)));
+                break;
             case "GtkOverlay":
                 slot ??= Occupied(parent, "child", null, true) ? "overlay" : "content";
                 if (slot == "content") RequireFree(parent, "child", null, true);
@@ -124,6 +168,12 @@ public sealed partial class UiDocument
                 wrapper.Add(new XElement("packing", Property("name", UniquePageName(parent)), Property("title", TypeOf(node))));
                 break;
             case "GtkNotebook":
+                if (slot is "action-start" or "action-end")
+                {
+                    RequireFree(parent, slot, slot);
+                    wrapper = TypedChild(slot, node);
+                    break;
+                }
                 // Use standard Builder page syntax. Explicit tab label stays associated with its preceding page.
                 wrapper = TypedChild(null, node);
                 var label = TypedChild("tab", new XElement("object", new XAttribute("class", "GtkLabel"), Property("label", TypeOf(node))));
@@ -147,14 +197,22 @@ public sealed partial class UiDocument
                 RequireFree(parent, "content", "content", true);
                 wrapper = Property("content", node);
                 break;
+            case "AdwBreakpointBin":
+                // Breakpoint objects are not the visual child; preserve existing breakpoints.
+                if (parent.Elements("property").Any(p => (string?)p.Attribute("name") == "child") || parent.Elements("child").Any(c => c.Attribute("type") == null && c.Element("object") is { } item && TypeOf(item) != "AdwBreakpoint"))
+                    throw new InvalidOperationException("The child slot is already occupied.");
+                wrapper = Property("child", node);
+                break;
             case "AdwNavigationPage":
             case "AdwBin":
+            case "GtkAssistantPage":
             case "GtkStackPage":
             case "AdwViewStackPage":
             case "AdwClamp":
             case "AdwClampScrollable":
             case "AdwToastOverlay":
             case "AdwStatusPage":
+            case "GtkTreeExpander":
                 RequireFree(parent, "child", null, true);
                 wrapper = Property("child", node);
                 break;
@@ -185,8 +243,9 @@ public sealed partial class UiDocument
                 "end-child" or "end-widget" => "end",
                 "center-widget" => "center",
                 "custom-title" or "title-widget" => "title",
+                "label-widget" => "label",
                 "child" => "content",
-                "content" or "sidebar" or "titlebar" => name,
+                "content" or "sidebar" or "titlebar" or "popover" or "flap" or "separator" => name,
                 _ => null
             };
         }
@@ -199,7 +258,8 @@ public sealed partial class UiDocument
             "GtkHeaderBar" or "AdwHeaderBar" or "GtkActionBar" => "start",
             "AdwActionRow" or "AdwEntryRow" => "suffix",
             "AdwExpanderRow" => "row",
-            "GtkWindow" or "GtkApplicationWindow" or "GtkOverlay" or "AdwToolbarView" or "AdwNavigationSplitView" or "AdwOverlaySplitView" => "content",
+            "GtkNotebook" => "page",
+            "GtkFrame" or "GtkExpander" or "GtkMenuButton" or "AdwFlap" or "GtkWindow" or "GtkApplicationWindow" or "GtkOverlay" or "AdwToolbarView" or "AdwNavigationSplitView" or "AdwOverlaySplitView" => "content",
             _ => null
         };
     }
@@ -217,6 +277,18 @@ public sealed partial class UiDocument
         var current = ChildSlot(node) ?? throw new InvalidOperationException("The current child slot is ambiguous; use XML.");
         if (!ContainerLayout.Slots(IsGtk3, EffectiveType(parent)).Contains(slot)) throw new ArgumentException("Invalid slot.");
         if (current == slot) return KeyOf(node);
+        if (EffectiveType(parent) == "GtkNotebook")
+        {
+            if (current is not ("action-start" or "action-end") || slot is not ("action-start" or "action-end"))
+                throw new InvalidOperationException("Notebook pages and action widgets cannot be converted into one another.");
+            RequireFree(parent, slot, slot);
+            if (node.Parent!.Attributes().Any(a => a.Name != "type") || node.Parent.Elements().Any(e => e != node))
+                throw new InvalidOperationException("Special notebook action metadata requires XML editing.");
+            if (source.Text != snapshot) throw new InvalidOperationException("Refresh the source before moving a notebook action.");
+            node.Parent!.SetAttributeValue("type", slot);
+            Commit();
+            return KeyOf(node);
+        }
         if (IsGtk3 && (EffectiveType(parent) is "GtkHeaderBar" or "GtkActionBar") && (current is "start" or "end") && (slot is "start" or "end"))
         {
             SetLayout(node, "pack-type", slot);
@@ -240,7 +312,7 @@ public sealed partial class UiDocument
     {
         var parent = ParentOf(node);
         if (parent == null) return;
-        if (EffectiveType(parent) == "GtkNotebook" || EffectiveType(parent) is "GtkStackPage" or "AdwViewStackPage" || node.Parent?.Attribute("internal-child") != null)
+        if (EffectiveType(parent) == "GtkNotebook" || EffectiveType(parent) is "GtkStackPage" or "AdwViewStackPage" or "GtkAssistantPage" || node.Parent?.Attribute("internal-child") != null)
             throw new InvalidOperationException("Move this page or special child using XML to preserve its companion metadata.");
         var wrapper = node.Parent!;
         if (wrapper.Attributes().Any(a => a.Name != "type" && a.Name != "name") || wrapper.Elements().Any(e => e != node && e.Name != "packing") || wrapper.Nodes().OfType<XComment>().Any())
@@ -316,7 +388,7 @@ public sealed partial class UiDocument
         if (parent == null || node.Parent?.Name != "child" || node.Parent.Attribute("internal-child") != null) return [];
         var type = EffectiveType(parent);
         if (type == "GtkOverlay" && (string?)node.Parent.Attribute("type") != "overlay") return [];
-        if (type == "GtkNotebook" && node.Parent.Attribute("type") != null) return [];
+        if ((type is "GtkNotebook" or "GtkAssistant") && node.Parent.Attribute("type") != null) return [];
         if ((type is "GtkHeaderBar" or "GtkActionBar") && node.Parent.Attribute("type") != null) return [];
         if (ContainerLayout.IsFixed(IsGtk3, type) && !TryFixedPosition(node, out _, out _)) return [];
         var fields = ContainerLayout.Fields(IsGtk3, type);

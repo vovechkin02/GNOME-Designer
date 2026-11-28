@@ -149,7 +149,7 @@ internal sealed partial class DesignerWindow : Form
         foreach (var name in DockLayout.ToolNames) showTool.DropDownItems.Add(Item(name, () => panels.ShowPanel(name)));
         workspace.DropDownItems.Insert(0, showTool);
         Group("Visual QA", Item("Compare GTK3 / GTK4 or light / dark", () => _ = ComparePreviewAsync()), Item("Save preview baseline", SaveBaseline), Item("Compare against baseline", CompareBaseline), Item("Accessibility audit", AuditAccessibility), Item("Display / text scale and contrast", ConfigurePreviewQuality), Item("Toggle focus overlay", ToggleFocusOverlay), Item("Focus next", () => _ = StepFocusAsync(false)), Item("Focus previous", () => _ = StepFocusAsync(true)), Item("Focus trace", ShowFocusTrace), Item("Text contrast calculator", ContrastCalculator), Item("Compare display sizes / text scale", () => _ = CompareQualityAsync()), Item("Run visual regression suite", () => _ = RunVisualSuiteAsync(false)), Item("Update visual suite baselines", () => _ = RunVisualSuiteAsync(true)));
-        Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Load trusted native controls", LoadNativeControls), Item("Configure Majoris native controls", ConfigureMajorisControls), Item("Open Majoris control fixture", OpenNativeControlFixture), Item("Toggle native visual samples", () => { nativeSamples = !nativeSamples; ScheduleRender(); }), Item("Qualify Majoris native controls", () => _ = QualifyMajorisControlsAsync()), Item("Clear native controls", ClearNativeControls), Item("Open SVG Designer", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
+        Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Load trusted native controls / layout managers", LoadNativeControls), Item("Configure Majoris native controls", ConfigureMajorisControls), Item("Open Majoris control fixture", OpenNativeControlFixture), Item("Toggle native visual samples", () => { nativeSamples = !nativeSamples; ScheduleRender(); }), Item("Qualify Majoris native controls", () => _ = QualifyMajorisControlsAsync()), Item("Clear native controls", ClearNativeControls), Item("Open SVG Designer", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
         Group("Help", Item("About", () => MessageBox.Show(this, "GNOME-Designer\nVisual GTK and GNOME theme editing\n.NET 11 / WinForms", Text)));
         return menu;
     }
@@ -481,7 +481,12 @@ internal sealed partial class DesignerWindow : Form
         }
         var pageFields = ContainerLayout.PageFields(kind);
         foreach (var field in pageFields)
-            if (listed.Add(field.Name)) model.Add(field.Name, "Page metadata", "Page presentation property", () => UiDocument.Get(node, field.Name) ?? field.Default, value => { ContainerLayout.Validate(field, value); ui.Set(node, field.Name, value); }, field.Choices, field.Default);
+            if (listed.Add(field.Name))
+            {
+                var property = node.Elements("property").FirstOrDefault(p => (string?)p.Attribute("name") == field.Name);
+                var editable = property == null || !property.HasElements && !property.Attributes().Any(a => a.Name.LocalName.StartsWith("bind-", StringComparison.Ordinal));
+                model.Add(field.Name, "Page metadata", "Page presentation property", () => UiDocument.Get(node, field.Name) ?? field.Default, editable ? value => { ContainerLayout.Validate(field, value); ui.Set(node, field.Name, value); } : null, field.Choices, field.Default);
+            }
         foreach (var name in pageFields.Count == 0 && kind != "GtkNotebookPage" ? new[] { "width-request", "height-request", "margin-start", "margin-end", "margin-top", "margin-bottom", "halign", "valign", "hexpand", "vexpand", "visible", "sensitive" } : Array.Empty<string>())
             if (listed.Add(name)) model.Add(name, Category(name), "Common widget property; verify against the target toolkit", () => UiDocument.Get(node, name) ?? "", value => ui.Set(node, name, value), name is "halign" or "valign" ? ["fill", "start", "end", "center", "baseline"] : name is "visible" or "sensitive" or "hexpand" or "vexpand" ? ["true", "false"] : null);
         if (ui.ChildSlot(node) is { } childSlot) model.Add("Slot", "Container layout", "Current source slot; change using the Layout menu", () => childSlot);
@@ -489,6 +494,19 @@ internal sealed partial class DesignerWindow : Form
             model.Add("Child " + field.Name, "Container layout", "Container-specific child property", () => ui.GetLayout(node, field), value => ui.SetLayout(node, field.Name, value), field.Choices, field.Default);
         if (frameRevision == revision && frame?.Widgets.FirstOrDefault(w => w.Key == selection) is { } geometry)
         {
+            if (geometry.LayoutEvidence is { } layoutEvidence)
+            {
+                model.Add("Layout manager", "Native child layout", "Actual GTK4 layout manager type", () => layoutEvidence.ManagerType);
+                model.Add("Layout child type", "Native child layout", "Actual GTK4 layout-child type", () => layoutEvidence.ChildType);
+                var document = ui;
+                var evidenceRevision = revision;
+                foreach (var field in document.NativeLayoutFields(node, layoutEvidence))
+                    model.Add("Native child " + field.Name, "Native child layout", field.Description + " (observed: " + field.Observed + ")", () => document.GetNativeLayout(node, field), field.Editable ? value =>
+                    {
+                        if (ui != document || frameRevision != evidenceRevision || revision != evidenceRevision) throw new InvalidOperationException("Refresh the native layout evidence before editing.");
+                        document.SetNativeLayout(node, layoutEvidence, field.Name, value);
+                    } : null, field.Type == "gboolean" ? ["true", "false"] : field.Choices, field.Default);
+            }
             if (!string.IsNullOrEmpty(geometry.NativeOrigin)) model.Add("Native origin", "Computed", "Registered native GType provider", () => geometry.NativeOrigin);
             foreach (var pair in geometry.NativeValues ?? new Dictionary<string, string>()) model.Add("Native " + pair.Key, "Computed", "Observed native visual property", () => pair.Value);
             model.Add("Allocated width", "Computed", "Native allocated size", () => geometry.Width.ToString("0.##"));

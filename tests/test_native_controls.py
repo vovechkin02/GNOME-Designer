@@ -67,6 +67,26 @@ class NativeControlTest(unittest.TestCase):
         with patch('native_controls.importlib.import_module', return_value=module), self.assertRaisesRegex(ValueError, 'Expected ImageKitView'):
             registry.register([manifest()[0]])
 
+    def test_only_trusted_gtk4_layout_manager_types_are_accepted(self):
+        gobject = Mock()
+        widget_type, manager_type = object(), object()
+        manager = SimpleNamespace(name='ExampleLayout')
+        gobject.type_is_a.side_effect = lambda gtype, target: target is manager_type
+        gobject.type_test_flags.return_value = False
+        gobject.TypeFlags.ABSTRACT = 1
+        gtk = SimpleNamespace(Widget=SimpleNamespace(__gtype__=widget_type), LayoutManager=SimpleNamespace(__gtype__=manager_type))
+        registry = NativeRegistry(Mock(), gobject, gtk, 4)
+        registered = {}
+        registry.add(registered, manager, 'Example', 'Layout', 'gi')
+        self.assertIn('ExampleLayout', registered)
+        with self.assertRaises(ValueError):
+            NativeRegistry(Mock(), gobject, gtk, 3).add({}, manager, 'Example', 'Layout', 'gi')
+        with self.assertRaises(ValueError):
+            registry.add({}, manager, 'Example', 'Layout', 'toolbar-abi')
+        gobject.type_test_flags.return_value = True
+        with self.assertRaises(ValueError):
+            registry.add({}, manager, 'Example', 'Layout', 'gi')
+
     def test_toolbar_fixed_abi_registration(self):
         gobject = Mock()
         gobject.type_is_a.return_value = True

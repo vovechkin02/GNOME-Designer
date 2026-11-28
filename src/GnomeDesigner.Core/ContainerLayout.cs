@@ -11,13 +11,14 @@ public static class ContainerLayout
     {
         (true, "GtkGrid") => [Coordinate("left-attach"), Coordinate("top-attach"), Number("width", 1), Number("height", 1)],
         (false, "GtkGrid") => [Coordinate("column"), Coordinate("row"), Number("column-span", 1), Number("row-span", 1)],
-        (true, "GtkBox") => [Boolean("expand"), Boolean("fill", true), Number("padding"), PackType()],
+        (true, "GtkBox" or "GtkHBox" or "GtkVBox") => [Boolean("expand"), Boolean("fill", true), Number("padding"), PackType()],
         (true, "GtkButtonBox") => [Boolean("expand"), Boolean("fill", true), Number("padding"), PackType(), Boolean("secondary"), Boolean("non-homogeneous")],
         (true, "GtkHeaderBar" or "GtkActionBar") => [PackType()],
         (true, "GtkFixed" or "GtkLayout") => [Coordinate("x"), Coordinate("y")],
         (false, "GtkFixed") => [Coordinate("x"), Coordinate("y")],
         (true, "GtkPaned") => [Boolean("resize"), Boolean("shrink", true)],
         (true, "GtkStack") => [new("name", "", []), new("title", "", []), new("icon-name", "", []), Boolean("needs-attention")],
+        (true, "GtkAssistant") => [new("title", "", []), new("page-type", "content", ["content", "intro", "confirm", "summary", "progress", "custom"]), Boolean("complete")],
         (true, "GtkNotebook") => [Boolean("tab-expand"), Boolean("tab-fill", true), Boolean("reorderable"), Boolean("detachable")],
         (true, "GtkOverlay") => [Boolean("pass-through")],
         (false, "GtkOverlay") => [Boolean("measure"), Boolean("clip-overlay")],
@@ -25,9 +26,9 @@ public static class ContainerLayout
     };
 
     public static bool IsFixed(bool gtk3, string type) => type == "GtkFixed" || gtk3 && type == "GtkLayout";
-    public static bool IsSequence(bool gtk3, string type) => type is "GtkBox" or "GtkListBox" or "GtkFlowBox" || gtk3 && type == "GtkButtonBox" || !gtk3 && type is ("MajorisUiToolbar" or "MajorisUiToolbarGroup");
+    public static bool IsSequence(bool gtk3, string type) => type is "GtkBox" or "GtkListBox" or "GtkFlowBox" || gtk3 && type is ("GtkButtonBox" or "GtkHBox" or "GtkVBox" or "GtkAssistant") || !gtk3 && type is ("MajorisUiToolbar" or "MajorisUiToolbarGroup" or "AdwCarousel" or "AdwWrapBox" or "GtkAssistant");
 
-    public static bool CanContain(bool gtk3, string type) => IsSequence(gtk3, type) || IsFixed(gtk3, type) || type is "GtkGrid" or "GtkPaned" or "GtkStack" or "GtkNotebook" or "GtkOverlay" or "GtkWindow" or "GtkApplicationWindow" or "GtkHeaderBar" or "GtkActionBar" or "GtkScrolledWindow" or "GtkFrame" or "GtkButton" or "GtkRevealer" or "GtkViewport" or "GtkAspectFrame" or "GtkListBoxRow" or "GtkFlowBoxChild" or "GtkExpander" or "GtkPopover" or "GtkSearchBar" || !gtk3 && type is ("GtkCenterBox" or "GtkStackPage" or "AdwApplicationWindow" or "AdwWindow" or "AdwBin" or "AdwToolbarView" or "AdwNavigationPage" or "AdwNavigationView" or "AdwNavigationSplitView" or "AdwOverlaySplitView" or "AdwHeaderBar" or "AdwPreferencesPage" or "AdwPreferencesGroup" or "AdwToastOverlay" or "AdwClamp" or "AdwClampScrollable" or "AdwStatusPage" or "AdwActionRow" or "AdwEntryRow" or "AdwExpanderRow" or "AdwViewStack" or "AdwViewStackPage");
+    public static bool CanContain(bool gtk3, string type) => IsSequence(gtk3, type) || IsFixed(gtk3, type) || type is "GtkGrid" or "GtkPaned" or "GtkStack" or "GtkNotebook" or "GtkOverlay" or "GtkWindow" or "GtkApplicationWindow" or "GtkHeaderBar" or "GtkActionBar" or "GtkScrolledWindow" or "GtkFrame" or "GtkButton" or "GtkRevealer" or "GtkViewport" or "GtkAspectFrame" or "GtkListBoxRow" or "GtkFlowBoxChild" or "GtkExpander" or "GtkPopover" or "GtkSearchBar" || !gtk3 && type is ("GtkCenterBox" or "GtkStackPage" or "AdwApplicationWindow" or "AdwWindow" or "AdwBin" or "AdwToolbarView" or "AdwNavigationPage" or "AdwNavigationView" or "AdwNavigationSplitView" or "AdwOverlaySplitView" or "AdwHeaderBar" or "AdwPreferencesPage" or "AdwPreferencesGroup" or "AdwToastOverlay" or "AdwClamp" or "AdwClampScrollable" or "AdwStatusPage" or "AdwActionRow" or "AdwEntryRow" or "AdwExpanderRow" or "AdwViewStack" or "AdwViewStackPage" or "GtkMenuButton" or "GtkTreeExpander" or "GtkAssistantPage" or "AdwFlap" or "AdwBreakpointBin" or "AdwCarousel");
 
     /// <summary>Explicit slot identifiers used by the visual insertion dialog.</summary>
     public static string[] Slots(bool gtk3, string parent) => (gtk3, parent) switch
@@ -35,6 +36,10 @@ public static class ContainerLayout
         (_, "GtkWindow" or "GtkApplicationWindow") => ["content", "titlebar"],
         (_, "GtkHeaderBar") or (false, "AdwHeaderBar") => ["start", "end", "title"],
         (_, "GtkActionBar") => ["start", "end", "center"],
+        (_, "GtkFrame" or "GtkExpander") => ["content", "label"],
+        (false, "GtkMenuButton") => ["content", "popover"],
+        (false, "AdwFlap") => ["content", "flap", "separator"],
+        (_, "GtkNotebook") => ["page", "action-start", "action-end"],
         (_, "GtkOverlay") => ["content", "overlay"],
         (false, "GtkPaned") => ["start", "end"],
         (false, "GtkCenterBox") => ["start", "center", "end"],
@@ -48,6 +53,8 @@ public static class ContainerLayout
 
     public static IReadOnlyList<LayoutField> PageFields(string type) => type switch
     {
+        "GtkNotebookPage" => [new("tab-label", "", []), new("menu-label", "", []), Boolean("tab-expand"), Boolean("tab-fill", true), Boolean("reorderable"), Boolean("detachable")],
+        "GtkAssistantPage" => [new("title", "", []), new("page-type", "content", ["content", "intro", "confirm", "summary", "progress", "custom"]), Boolean("complete")],
         "GtkStackPage" => [new("name", "", []), new("title", "", []), new("icon-name", "", []), Boolean("needs-attention"), Boolean("visible", true), Boolean("use-underline")],
         "AdwViewStackPage" => [new("name", "", []), new("title", "", []), new("icon-name", "", []), Boolean("needs-attention"), Boolean("visible", true), Boolean("use-underline"), Number("badge-number")],
         _ => []

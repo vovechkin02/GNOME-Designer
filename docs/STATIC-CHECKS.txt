@@ -1,18 +1,19 @@
-GNOME-Designer 0.13.0 packaging checks
+GNOME-Designer 0.14.0 packaging checks
 
-PASS: SVG Boolean tests (6/6; five native Inkscape/librsvg tests and one input rejection test; includes four operation masks, transformed operands, curved paths, holes and empty intersections). Inkscape 1.4.
-PASS: independent native control tests (8/8; mocked registration and report gates, not actual Majoris libraries).
-PASS: native GTK3 accessibility and scaling tests (2/2).
+PASS: native GTK3 Builder fixture tests (2/2; includes new label/content, notebook action widgets, Assistant page metadata, unequal grid tracks, six-pixel spacing and actual RTL allocations).
+PASS: independent layout metadata tests (2/2; mocked GTK3/GTK4 child query, fill/direction evidence, scalar property metadata and range filtering).
+PASS: native control tests (9/9; includes new trusted GTK4 layout-manager registration guard; no real Majoris or custom library).
+PASS: native GTK3 accessibility/scale tests (1/1 each at 1x and 2x).
 PASS: preview quality tests (5/5).
-PASS: native GTK3 cascade ABI tests (4/4, including imported source provenance).
-PASS: independent CSS staging tests (4/4).
-PASS: native GTK3 Builder fixture test (1/1).
+PASS: native GTK3 cascade tests (4/4).
+PASS: CSS staging tests (4/4).
 PASS: Shell supervisor tests (7/7).
 PASS: visual regression tests (2/2).
 PASS: native librsvg tests (2/2).
+PASS: SVG Boolean tests (6/6; native Inkscape and librsvg where required).
 PASS: VM integration tests (11 passed, one skipped: GLib GResource CLI tools unavailable).
+Total: 56 passed, 1 skipped (counts the two independent GTK3 scale runs separately).
 PASS: Python AST, JavaScript and shell syntax, XML and JSON parsing, solution and project references.
-PASS: .NET 11 target retained, 0.13.0 version metadata; 97 C# test registrations (13 new SVG cases, not executed).
-Manual native librsvg check: user-space percentage gradient coordinates are relative to viewBox dimensions, not its nonzero origin.
-NOT RUN: .NET 11 build, C# core harness, Windows smoke test, PyGObject GTK3/GTK4 renderer protocol, actual Majoris control rendering, native GNOME Shell and VM runtime.
-Reason: no .NET 11 SDK, Windows desktop, PyGObject, GTK4, Majoris native libraries or provisioned GNOME VM available in the packaging environment.
+PASS: .NET 11 target retained, 0.14.0 version metadata, 105 C# test registrations (8 new specialized layout cases, not executed).
+NOT RUN: .NET 11 build, C# core harness, Windows smoke test, PyGObject renderer protocol, GTK4 fixtures, actual custom layout manager runtime, Majoris native rendering, GNOME Shell and VM runtime.
+Reason: no .NET 11 SDK, Windows desktop, PyGObject, GTK4, Majoris libraries or provisioned GNOME VM in packaging environment.

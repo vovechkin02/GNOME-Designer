@@ -1,4 +1,4 @@
-# Verification checklist — 0.13.0
+# Verification checklist — 0.14.0
 
 ## Verified in source packaging environment
 
@@ -6,7 +6,7 @@ See `STATIC-CHECKS.txt` for the actual checks. Independent tests and native GTK3
 
 ## Windows and WSL acceptance
 
-1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 84 core tests pass and the solution builds without errors.
+1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 105 registered core tests pass and the solution builds without errors.
 2. In Debian 13 WSL run `bash tools/install-renderers.sh` and `/usr/bin/python3 tests/test_renderer.py`. Confirm GTK3 and GTK4 capture, widget parent metadata, adapter substitution, disabled state, input, CSS ancestry, computed box metrics and native CSS tree dump.
 3. Launch the app; open the sample gallery; connect GTK4. Follow the 0.8.0 docking acceptance below; verify persisted split proportions and floating bounds. Toggle split view.
 4. Open an actual Majoris XML UI. Ctrl-click siblings, change a common margin, undo, wrap consecutive GtkBox children, drag a toolbox widget between siblings, and inspect the saved XML for preserved signals and resources. Test GtkPaned and GtkCenterBox in GTK4 and GtkPaned in GTK3.
@@ -111,3 +111,11 @@ Record Windows build output, native test results, target toolkit versions and ob
 - Select the two overlapping upper-left shapes and perform each Boolean operation, undoing between operations. Verify lower-object paint and unaffected XML, empty intersections, rejection of open paths and ID references, missing Inkscape diagnostics, and rejection of a result after modifying the source while a job runs.
 - Edit both existing gradients, including transformed or non-zero-viewBox geometry. Select overlapping handles from the dropdown; drag endpoints, center, radius, focus and stops. Add/remove stops, change stop color and opacity, and undo. Verify shared definitions update all referencing shapes, newly created gradients have unique IDs, and degenerate or inherited gradients fail safely. Native librsvg is authoritative for paint.
 - Verify gestures and property editing at 100% and 200% Windows DPI, canvas zoom levels and snap settings. Save and reopen the asset; confirm the source still contains vector geometry. The Windows build and these interactions remain unqualified in the packaging environment.
+
+## Additional 0.14.0 acceptance
+
+- Run all 105 core cases including eight new specialized layout cases; verify native unequal and RTL homogeneous span mapping, spacing-gap fallback, stale parent/position rejection, custom scalar property range/read-only/bound protections and atomic undo.
+- Run `python3 tests/test_layout_metadata.py`, `python3 tests/test_native_controls.py`, and `xvfb-run -a python3 tests/test_gtk3_layout_builder.py`; the last checks actual GTK3 Builder, Frame/Expander labels, Notebook actions, Assistant page metadata and native unequal/RTL geometry. Run `tests/test_renderer.py` with both toolkits in Debian 13 to exercise actual grid evidence and RTL.
+- In the two specialized sample UIs, add/move label/content and notebook action slots, reject occupied slots, try adding popovers and creating Assistant pages, test undo/save/reopen. Test Carousel and WrapBox order, BreakpointBin content with a preexisting breakpoint and Flap content/sidebar/separator. Test legacy HBox/VBox packing.
+- Drop at an empty grid intersection and inside unequal cells at 100% and 200% native scale, then RTL and at different canvas zooms. Confirm initial suggestion and collision rejection, spacing gaps and non-fill fallback; Alt-drag spans without losing their original size.
+- Register an installed trusted custom layout manager and widget through a GI manifest; use an existing explicit `<layout>` child, verify native manager type/child type and scalar fields, edit within/outside native ranges, try a bound field, change source during preview and confirm stale evidence cannot apply. Verify unsupported manager/property insertion remains XML-only. No actual GTK4 custom library was available in the packaging environment.

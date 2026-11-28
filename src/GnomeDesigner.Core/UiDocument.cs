@@ -136,14 +136,14 @@ public sealed partial class UiDocument
         var wrapper = node.Parent;
         if (ParentOf(node) is { } owner)
         {
-            if (EffectiveType(owner) == "GtkNotebook")
+            if (EffectiveType(owner) == "GtkNotebook" && ChildSlot(node) is not ("action-start" or "action-end"))
             {
                 var pair = NotebookPair(node);
                 foreach (var item in pair) item.Remove();
                 Commit();
                 return;
             }
-            if (EffectiveType(owner) is "GtkStackPage" or "AdwViewStackPage")
+            if (EffectiveType(owner) is "GtkStackPage" or "AdwViewStackPage" or "GtkAssistantPage" or "GtkNotebookPage")
                 throw new InvalidOperationException("Select the page object to delete its content and page metadata together.");
         }
         if (wrapper?.Name.LocalName is "child" or "property")
