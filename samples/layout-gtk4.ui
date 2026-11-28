@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="Adw" version="1.4"/>
+  <object class="AdwApplicationWindow" id="layout_window">
+    <property name="default-width">640</property>
+    <property name="default-height">480</property>
+    <property name="content">
+      <object class="AdwToolbarView" id="toolbar">
+        <child type="top"><object class="AdwHeaderBar" id="header"><child type="end"><object class="GtkButton" id="end_button"><property name="label">End</property></object></child></object></child>
+        <property name="content">
+          <object class="GtkBox" id="content">
+            <property name="orientation">vertical</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkGrid" id="grid">
+                <property name="column-spacing">8</property><property name="row-spacing">8</property>
+                <child><object class="GtkButton" id="grid_button"><property name="label">Span</property><layout><property name="column">0</property><property name="row">0</property><property name="column-span">2</property><property name="row-span">1</property></layout></object></child>
+                <child><object class="GtkLabel" id="grid_label"><property name="label">Cell</property><layout><property name="column">0</property><property name="row">1</property><property name="column-span">1</property><property name="row-span">1</property></layout></object></child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkFixed" id="fixed">
+                <property name="height-request">100</property>
+                <child><object class="GtkButton" id="fixed_button"><property name="label">Move me</property><layout><property name="transform">translate(32, 24)</property></layout></object></child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStack" id="stack">
+                <child><object class="GtkStackPage" id="stack_metadata"><property name="name">page-1</property><property name="title">First page</property><property name="child"><object class="GtkLabel" id="stack_page"><property name="label">First page</property></object></property></object></child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkNotebook" id="notebook">
+                <child><object class="GtkLabel" id="notebook_page"><property name="label">Notebook content</property></object></child>
+                <child type="tab"><object class="GtkLabel" id="notebook_tab"><property name="label">Page 1</property></object></child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </object>
+</interface>

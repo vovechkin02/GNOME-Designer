@@ -1,4 +1,4 @@
-# GNOME-Designer 0.8.0
+# GNOME-Designer 0.9.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,18 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.8.0
+## New in 0.9.0
+
+- **Grid placement:** interactive logical cell/spanning editor, occupied-cell display, collision checks, signed coordinates, row/column insertion and removal with span adjustment and one-step undo. Drop onto a grid or Alt-drag an existing grid child to choose its exact cell.
+- **Fixed layouts:** drop using native preview-relative coordinates, Alt-drag to move, and numeric X/Y editing for GTK3 Fixed/Layout and GTK4 Fixed. GTK4 writes native GskTransform translations; complex transforms remain untouched.
+- **Container slots:** explicit insertion and relocation for window titlebars, header/action bars, overlays, GTK4 paned/center boxes, libadwaita toolbar and split views, and supported row widgets. Occupied single slots are rejected.
+- **Page containers:** GTK3 stack packing, GTK4 StackPage and AdwViewStackPage metadata, paired notebook page/tab insertion, movement and deletion, and additional GTK3 packing fields.
+- **Safety:** stale-source and frame checks, native layout-source separation, preserved signals and bindings, logical grid bounds and source-only fallback for unsupported constructs.
+- **Qualification:** 13 new core tests, GTK3/GTK4 layout fixtures, native GTK3 Builder smoke test, and expanded renderer integration cases.
+
+See [GTK layout adapters](docs/GTK-LAYOUT.md) for controls, supported markup and limits. Use `samples/layout-gtk3.ui` or `samples/layout-gtk4.ui` with the matching preview toolkit.
+
+## Previously in 0.8.0
 
 - **Workspace docking:** independently movable tool tabs, group dragging, arbitrary nested split trees, tab insertion and reordering, main workspace edge docking, compass and drop-region indicators.
 - **Floating workspaces:** multiple owned floating windows containing tab groups and nested splits; docking between windows and return-to-workspace on close.

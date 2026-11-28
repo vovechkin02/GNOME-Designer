@@ -4,16 +4,20 @@ using System.Xml.Linq;
 namespace GnomeDesigner.Core;
 
 /// <summary>Edits GTK Builder XML without discarding unknown elements or application bindings.</summary>
-public sealed class UiDocument
+public sealed partial class UiDocument
 {
     private readonly SourceDocument source;
     private XDocument xml;
     private readonly bool crlf;
+    private string snapshot;
+    private readonly bool fallbackGtk3;
 
-    public UiDocument(SourceDocument source)
+    public UiDocument(SourceDocument source, bool? gtk3Fallback = null)
     {
         this.source = source;
         xml = Parse(source.Text);
+        snapshot = source.Text;
+        fallbackGtk3 = gtk3Fallback ?? Path.GetExtension(source.Path).Equals(".glade", StringComparison.OrdinalIgnoreCase);
         crlf = source.Text.Contains("\r\n", StringComparison.Ordinal);
     }
 
@@ -26,7 +30,15 @@ public sealed class UiDocument
         return result;
     }
 
-    public bool IsGtk3 => xml.Root!.Elements("requires").Any(r => (string?)r.Attribute("lib") == "gtk+" || ((string?)r.Attribute("version"))?.StartsWith("3.") == true && (string?)r.Attribute("lib") == "gtk");
+    public bool IsGtk3
+    {
+        get
+        {
+            var requirement = xml.Root!.Elements("requires").FirstOrDefault(r => (string?)r.Attribute("lib") is "gtk+" or "gtk");
+            if (requirement == null) return fallbackGtk3;
+            return (string?)requirement.Attribute("lib") == "gtk+" || ((string?)requirement.Attribute("version"))?.StartsWith("3.", StringComparison.Ordinal) == true;
+        }
+    }
     public IReadOnlyList<XElement> Objects => xml.Descendants().Where(IsObject).ToArray();
     public static bool IsObject(XElement node) => node.Name.LocalName is "object" or "template";
     public static string TypeOf(XElement node) => (string?)node.Attribute("class") ?? "Unknown";
@@ -90,7 +102,7 @@ public sealed class UiDocument
         Commit();
     }
 
-    public string Add(string type, XElement? parent, int? position = null)
+    public string Add(string type, XElement? parent, int? position = null, ChildPlacement? placement = null)
     {
         var id = type.Replace("Gtk", "").Replace("Adw", "").ToLowerInvariant();
         var stem = id;
@@ -99,86 +111,22 @@ public sealed class UiDocument
         var node = new XElement("object", new XAttribute("class", type), new XAttribute("id", id));
         if (type is "GtkButton" or "GtkLabel" or "GtkCheckButton" or "GtkToggleButton")
             node.Add(new XElement("property", new XAttribute("name", "label"), stem));
-        Insert(node, parent, position);
+        Insert(node, parent, position, placement);
         Commit();
         return KeyOf(node);
     }
 
-    private void Insert(XElement node, XElement? parent, int? position)
+    private void Insert(XElement node, XElement? parent, int? position, ChildPlacement? placement = null)
     {
         if (parent == null)
         {
+            if (placement != null) throw new InvalidOperationException("Root objects have no container placement.");
+            node.Element("layout")?.Remove();
             xml.Root!.Add(node);
             return;
         }
-        var kind = EffectiveType(parent);
-        var children = parent.Elements("child").ToArray();
-        if (kind == "GtkPaned")
-        {
-            if (IsGtk3)
-            {
-                if (children.Length >= 2) throw new InvalidOperationException("GtkPaned has two children.");
-                parent.Add(new XElement("child", node));
-            }
-            else
-            {
-                var names = new[] { "start-child", "end-child" };
-                var available = names.FirstOrDefault(n => !parent.Elements("property").Any(p => (string?)p.Attribute("name") == n));
-                if (available == null || children.Length > 0) throw new InvalidOperationException("GtkPaned has two slots; use XML for mixed child representations.");
-                parent.Add(new XElement("property", new XAttribute("name", available), node));
-            }
-            return;
-        }
-        if (kind == "GtkCenterBox" && !IsGtk3)
-        {
-            var names = new[] { "start-widget", "center-widget", "end-widget" };
-            var available = names.FirstOrDefault(n => !parent.Elements("property").Any(p => (string?)p.Attribute("name") == n));
-            if (available == null || children.Length > 0) throw new InvalidOperationException("GtkCenterBox has three slots; use XML for mixed child representations.");
-            parent.Add(new XElement("property", new XAttribute("name", available), node));
-            return;
-        }
-        var contentProperty = kind switch { "AdwApplicationWindow" or "AdwWindow" or "AdwToolbarView" or "AdwBin" => "content", "AdwNavigationPage" => "child", _ => null };
-        if (contentProperty != null)
-        {
-            if (parent.Elements("property").Any(p => (string?)p.Attribute("name") == contentProperty) || children.Length > 0)
-                throw new InvalidOperationException("This container already has content. Select its content container.");
-            parent.Add(new XElement("property", new XAttribute("name", contentProperty), node));
-            return;
-        }
-        if (kind is "GtkWindow" or "GtkApplicationWindow" or "GtkScrolledWindow" or "GtkFrame" or "GtkButton" or "GtkRevealer" or "GtkViewport" or "GtkAspectFrame")
-        {
-            if (children.Length > 0 || parent.Elements("property").Any(p => (string?)p.Attribute("name") == "child"))
-                throw new InvalidOperationException("This container already has a child.");
-        }
-        else if (kind is not ("GtkBox" or "GtkGrid" or "GtkListBox" or "GtkFlowBox" or "GtkHeaderBar" or "AdwHeaderBar" or "AdwPreferencesGroup" or "AdwPreferencesPage" or "GtkOverlay" or "GtkFixed" or "GtkStack"))
-            throw new InvalidOperationException($"No visual insertion adapter for {kind}. Use XML for this layout.");
-        var wrapper = new XElement("child", node);
-        if (kind == "GtkGrid")
-        {
-            var rowName = IsGtk3 ? "top-attach" : "row";
-            var colName = IsGtk3 ? "left-attach" : "column";
-            var spanName = IsGtk3 ? "height" : "row-span";
-            var row = children.Select(c => IsGtk3 ? c.Element("packing") : c.Element("object")?.Element("layout"))
-                .Select(layout =>
-                {
-                    int Read(string name, int fallback) => int.TryParse((string?)layout?.Elements("property").FirstOrDefault(p => (string?)p.Attribute("name") == name), out var number) ? number : fallback;
-                    return checked(Read(rowName, 0) + Math.Max(1, Read(spanName, 1)));
-                }).DefaultIfEmpty(0).Max();
-            var layout = new XElement(IsGtk3 ? "packing" : "layout", new XElement("property", new XAttribute("name", colName), 0), new XElement("property", new XAttribute("name", rowName), row));
-            if (IsGtk3)
-                wrapper.Add(layout);
-            else
-            {
-                node.Element("layout")?.Remove();
-                node.Add(layout);
-            }
-        }
-        if (kind == "GtkOverlay" && children.Length > 0)
-            wrapper.SetAttributeValue("type", "overlay");
-        if (position is >= 0 && position < children.Length)
-            children[position.Value].AddBeforeSelf(wrapper);
-        else
-            parent.Add(wrapper);
+        if (parent.Document != xml) throw new InvalidOperationException("The selected container no longer belongs to this document revision.");
+        InsertChild(node, parent, position, placement);
     }
 
     public void Delete(XElement node)
@@ -186,6 +134,18 @@ public sealed class UiDocument
         if (node.Name.LocalName == "template")
             throw new InvalidOperationException("Cannot remove a template root.");
         var wrapper = node.Parent;
+        if (ParentOf(node) is { } owner)
+        {
+            if (EffectiveType(owner) == "GtkNotebook")
+            {
+                var pair = NotebookPair(node);
+                foreach (var item in pair) item.Remove();
+                Commit();
+                return;
+            }
+            if (EffectiveType(owner) is "GtkStackPage" or "AdwViewStackPage")
+                throw new InvalidOperationException("Select the page object to delete its content and page metadata together.");
+        }
         if (wrapper?.Name.LocalName is "child" or "property")
             wrapper.Remove();
         else
@@ -198,6 +158,13 @@ public sealed class UiDocument
         var wrapper = node.Parent;
         if (wrapper?.Name.LocalName != "child")
             return;
+        if (EffectiveType(wrapper.Parent!) == "GtkNotebook")
+        {
+            MoveNotebookPage(node, direction);
+            return;
+        }
+        if (wrapper.Attribute("internal-child") != null)
+            throw new InvalidOperationException("Reorder special children using XML to preserve their metadata.");
         var siblings = wrapper.Parent!.Elements("child").ToList();
         var index = siblings.IndexOf(wrapper) + direction;
         if (index < 0 || index >= siblings.Count)
@@ -243,37 +210,6 @@ public sealed class UiDocument
         return KeyOf(copy);
     }
 
-    public IReadOnlyList<LayoutField> LayoutFields(XElement node)
-    {
-        var parent = ParentOf(node);
-        if (parent == null || node.Parent?.Name != "child") return [];
-        var type = EffectiveType(parent);
-        if (type == "GtkOverlay" && (string?)node.Parent.Attribute("type") != "overlay") return [];
-        return ContainerLayout.Fields(IsGtk3, type);
-    }
-
-    public string GetLayout(XElement node, LayoutField field)
-    {
-        var layout = IsGtk3 ? node.Parent?.Element("packing") : node.Element("layout");
-        return layout?.Elements("property").FirstOrDefault(p => (string?)p.Attribute("name") == field.Name)?.Value ?? field.Default;
-    }
-
-    public void SetLayout(XElement node, string name, string value)
-    {
-        var field = LayoutFields(node).FirstOrDefault(f => f.Name == name) ?? throw new ArgumentException("Unsupported container child property.");
-        ContainerLayout.Validate(field, value);
-        var host = IsGtk3 ? node.Parent! : node;
-        var layoutName = IsGtk3 ? "packing" : "layout";
-        var layout = host.Element(layoutName);
-        if (layout == null)
-        {
-            layout = new XElement(layoutName);
-            host.Add(layout);
-        }
-        SetValue(layout, name, value);
-        Commit();
-    }
-
     /// <summary>Applies multiple visual properties as a single undoable operation.</summary>
     public void SetProperties(XElement node, IReadOnlyDictionary<string, string> values)
     {
@@ -306,16 +242,22 @@ public sealed class UiDocument
         return KeyOf(first);
     }
 
-    public string Reparent(XElement node, XElement parent)
+    public string Reparent(XElement node, XElement parent, ChildPlacement? placement = null)
     {
         if (node == parent || parent.Ancestors().Contains(node) || node.Name.LocalName == "template")
             throw new InvalidOperationException("Cannot move a widget into itself or a descendant.");
         if (ParentOf(node) == parent)
+        {
+            if (placement?.Grid is { } grid) PlaceGrid(node, grid);
+            else if (placement?.X is { } x && placement.Y is { } y) PlaceFixed(node, x, y);
+            else if (placement?.Slot != null) return ChangeChildSlot(node, placement.Slot);
             return KeyOf(node);
+        }
+        EnsureMovable(node);
         var copy = new XElement(node);
         copy.Element("layout")?.Remove();
         // Insert before removal, so an unsupported destination cannot lose source content.
-        Insert(copy, parent, null);
+        Insert(copy, parent, null, placement);
         var wrapper = node.Parent;
         if (wrapper?.Name.LocalName is "child" or "property")
             wrapper.Remove();
@@ -347,6 +289,8 @@ public sealed class UiDocument
 
     private void Commit()
     {
+        if (!string.Equals(source.Text, snapshot, StringComparison.Ordinal))
+            throw new InvalidOperationException("The source changed since this layout was opened. Refresh the document and retry.");
         var text = xml.ToString(SaveOptions.DisableFormatting);
         if (xml.Declaration != null)
             text = xml.Declaration + "\n" + text;
@@ -354,6 +298,7 @@ public sealed class UiDocument
             text = text.Replace("\r\n", "\n").Replace("\n", "\r\n");
         if (source.Text.EndsWith('\n') && !text.EndsWith('\n'))
             text += crlf ? "\r\n" : "\n";
+        snapshot = text;
         source.Change(text);
     }
 }

@@ -37,6 +37,17 @@ class RendererTest(unittest.TestCase):
             dump = request({'method': 'inspect-css', 'key': 'n1', 'recursive': True})
             self.assertIn('button', dump['text'])
             request({'method': 'input', 'kind': 'click', 'x': 100, 'y': 100})
+            layout = (ROOT / 'samples' / f'layout-gtk{toolkit}.ui').read_text()
+            result = request({'method': 'render', 'xml': layout, 'width': 640, 'height': 480})
+            import xml.etree.ElementTree as ET
+            keys = {element.get('id'): f'n{index}' for index, element in enumerate(ET.fromstring(layout).iter('object'))}
+            geometry = {widget['key']: widget for widget in result['widgets']}
+            fixed = geometry[keys['fixed']]
+            child = geometry[keys['fixed_button']]
+            self.assertAlmostEqual(child['x'] - fixed['x'], 32, delta=3)
+            self.assertAlmostEqual(child['y'] - fixed['y'], 24, delta=3)
+            self.assertIn(keys['grid_button'], geometry)
+            self.assertIn(keys['notebook_page'], geometry)
             adapted = '<interface><object class="ExampleCustomButton" id="sample"><property name="label">Adapter</property><property name="custom-value">42</property></object></interface>'
             result = request({'method': 'render', 'xml': adapted, 'gallery': True, 'state': 'disabled', 'rtl': True,
                               'adapters': {'ExampleCustomButton': 'GtkButton'}, 'width': 320, 'height': 240})

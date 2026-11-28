@@ -1,13 +1,13 @@
-# GNOME-Designer 0.8.0 feature coverage
+# GNOME-Designer 0.9.0 feature coverage
 
-Source inventory, not runtime qualification. Existing 0.7.0 functionality is retained; this pass replaces fixed docking slots with a recursive workspace docking engine. See VERIFICATION.md for actual checks.
+Source inventory, not runtime qualification. Existing 0.8.0 functionality is retained; this pass extends GTK container-aware placement, slot and page editing. See VERIFICATION.md for actual checks.
 
 | Area | Current implementation | Remaining limitations |
 |---|---|---|
 | Windows workspace | Independent tool tabs, recursive splits, group/tab dragging, center/edge docking, compass and outline indicators, nested floating split trees, edge auto-hide flyouts, hide/show/pin, validated persistent layout and legacy migration, split XML/preview | Native Windows drag, focus, DPI, accessibility and performance qualification outstanding; fixed flyout size, no named profiles or document-tab docking |
-| UI layout | Multi-selection, batch properties, wrap/unwrap, box insertion, span-aware grid insertion, atomic resize; GTK3 Box/Fixed/Paned/Stack/Overlay packing, GTK4 Grid/Overlay fields | Full layout-manager coverage, visual grid-cell placement and GTK4 absolute-position tools still needed |
+| UI layout | Multi-selection, batch properties, wrap/unwrap, ordered box insertion, logical grid-cell/spanning editor with collision checks and atomic track insertion/removal, GTK3 Fixed/Layout and GTK4 Fixed coordinate placement and Alt-drag, explicit window/header/action-bar/overlay/paned/center/Adw slot insertion and moves, GTK3 packing, stack page metadata, notebook paired page/tab insertion/reorder/deletion | Runtime Windows and GTK4 validation outstanding; fixed positioning uses preview-relative geometry and integer translations only; arbitrary custom GtkLayoutManager, responsive breakpoint editing, complex notebook metadata, and exhaustive container-specific adapters remain source-only |
 | XML | Undoable edits and source-preserving semantic handling | LINQ to XML may normalize lexical formatting; wrapper IDs are not updated in application code |
-| PropertyGrid | Native ranges, construct-only properties, enum/flag choices, references, color/font editors, child layout fields and native style metrics | Full flags/object graph editing and exhaustive dynamic layout metadata |
+| PropertyGrid | Native ranges, construct-only properties, enum/flag choices, references, color/font editors, child layout fields, source slot/page metadata and native style metrics | Full flags/object graph editing and exhaustive dynamic layout metadata |
 | CSS | Property catalog, native parsing diagnostics, simple/descendant/child selector candidates, potentially inherited/conditional candidates, native computed metrics and native CSS node/style dump | Candidate matching is not an authoritative cascade; provider precedence, sibling/structural selectors, full source provenance, and structured parsing of all native computed values are not complete |
 | Design system | Persistent rules, typography, numeric correction, repository token graph, imports, staged cross-file rename, explicit variant assignments, alias linking, swatches, contrast estimates, variant sync, opt-in GTK preview filtering | Full Sass compiler/cascade and escaped identifiers, native color function evaluation, generated source and external language references, imported unsaved CSS staging |
 | Gallery | State matrix, RTL, supported sample models, GTK3/4 and light/dark comparisons | Exhaustive widget/state and DPI/high-contrast matrices |
@@ -29,3 +29,5 @@ The VM canvas uses the fixed QEMU guest-agent helper only in an explicitly provi
 SVG editing is semantic and source-backed. Native librsvg performs the styled render; editor overlays use explicit SVG geometry and transform attributes. They do not reproduce the native CSS cascade, filters, clipping, or arbitrary nested SVG coordinate systems. See [SVG Designer](SVG-DESIGNER.md).
 
 Theme token analysis is lexical and source-backed; it is not an authoritative cascade or a Sass evaluator. Scope membership and variants are explicitly chosen. Batch changes are staged, then applied to open documents with individual undo and explicit save. See [Theme tokens](THEME-TOKENS.md).
+
+The GTK layout editor uses logical grid coordinates rather than inferred equal-width native tracks. It checks source revision and rejects occupied single slots, malformed layout metadata and non-translation fixed transforms. See [GTK layout adapters](GTK-LAYOUT.md).

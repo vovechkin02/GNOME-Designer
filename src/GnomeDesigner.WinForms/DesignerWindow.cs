@@ -43,7 +43,7 @@ internal sealed partial class DesignerWindow : Form
     private NativeControl[] nativeControls = [];
     private int nativeControlRevision;
     private readonly Dictionary<string, WidgetType> catalog = new(StringComparer.Ordinal);
-    private readonly string[] fallback = ["GtkWindow", "GtkBox", "GtkGrid", "GtkOverlay", "GtkScrolledWindow", "GtkButton", "GtkToggleButton", "GtkLabel", "GtkEntry", "GtkSearchEntry", "GtkSwitch", "GtkCheckButton", "GtkScale", "GtkProgressBar", "GtkListBox", "GtkGridView", "GtkColumnView", "GtkImage", "GtkPicture", "GtkHeaderBar", "AdwApplicationWindow", "AdwHeaderBar", "AdwActionRow", "AdwPreferencesGroup", "AdwPreferencesPage", "AdwClamp"];
+    private readonly string[] fallback = ["GtkWindow", "GtkBox", "GtkGrid", "GtkFixed", "GtkPaned", "GtkStack", "GtkNotebook", "GtkCenterBox", "GtkActionBar", "AdwToolbarView", "AdwNavigationView", "AdwNavigationPage", "AdwNavigationSplitView", "AdwOverlaySplitView", "AdwViewStack", "GtkOverlay", "GtkScrolledWindow", "GtkButton", "GtkToggleButton", "GtkLabel", "GtkEntry", "GtkSearchEntry", "GtkSwitch", "GtkCheckButton", "GtkScale", "GtkProgressBar", "GtkListBox", "GtkGridView", "GtkColumnView", "GtkImage", "GtkPicture", "GtkHeaderBar", "AdwApplicationWindow", "AdwHeaderBar", "AdwActionRow", "AdwPreferencesGroup", "AdwPreferencesPage", "AdwClamp"];
     private RendererClient? renderer;
     private string? rendererIdentity;
     private SourceDocument? current;
@@ -55,6 +55,7 @@ internal sealed partial class DesignerWindow : Form
     private bool renderPending;
     private bool live = true;
     private int revision;
+    private int frameRevision = -1;
     private string? galleryType;
     private int selectedRule = -1;
     private string? rootFolder;
@@ -139,6 +140,7 @@ internal sealed partial class DesignerWindow : Form
         }
         Group("File", Item("New UI", NewUi, Keys.Control | Keys.N), Item("New CSS", NewCss), Item("New SVG", NewSvg), Item("Open file", OpenFile, Keys.Control | Keys.O), Item("Open repository", OpenFolder), Item("Save", () => Save(false), Keys.Control | Keys.S), Item("Save As", () => Save(true)), Item("Save all", SaveAll), Item("Close document", CloseDocument), Item("Exit", Close));
         Group("Edit", Item("Undo", () => current?.Undo(), Keys.Control | Keys.Z), Item("Redo", () => current?.Redo(), Keys.Control | Keys.Y), Item("Duplicate widget", Duplicate), Item("Delete widget", Delete), Item("Move up", () => Move(-1)), Item("Move down", () => Move(1)), Item("Copy widget XML", CopyWidget), Item("Paste widget XML", PasteWidget), Item("Reparent widget", ReparentWidget), Item("Add CSS class / rule", AddClassRule), Item("Wrap selection in horizontal box", () => WrapSelection("horizontal")), Item("Wrap selection in vertical box", () => WrapSelection("vertical")), Item("Unwrap selected box", UnwrapSelection));
+        Group("Layout", Item("Edit selected grid cell / span", EditGridCell), Item("Insert or remove grid track", EditGridTrack), Item("Move selected child to slot", MoveChildSlot));
         Group("View", Item("Refresh preview", ScheduleRender, Keys.F5), Item("Control gallery", OpenGallery), Item("Preview toolbox control", PreviewControl), Item("Control state matrix", ShowGalleryMatrix), Item("Select preview state", ChooseGalleryState), Item("Toggle RTL preview", () => { rightToLeftPreview = !rightToLeftPreview; ScheduleRender(); }), Item("Zoom in", () => Zoom(.25f)), Item("Zoom out", () => Zoom(-.25f)), Item("Reset zoom", () => { canvas.Zoom = 1; canvas.Invalidate(); }));
         Group("Theme", Item("Load preview stylesheet", LoadStyles), Item("Clear preview styles", () => { styles.Clear(); ScheduleRender(); }), Item("Add CSS rule", AddRule), Item("Add CSS declaration", AddDeclaration), Item("Edit selected color", EditColor), Item("Design system settings", EditDesignRules), Item("Validate open documents", ValidateAll), Item("Validate repository", ValidateProject), Item("Correct current spacing / radius / duration", CorrectDesign), Item("Inspect selected widget style candidates", InspectStyles), Item("Inspect native CSS node tree", () => _ = InspectNativeCssAsync()), Item("Theme token workspace", OpenTokenWorkspace), Item("Toggle preview variant filtering", ToggleVariantPreview), Item("Find selected token usages", FindTokenUses), Item("Compile SCSS preview", () => _ = CompileScssAsync()));
         Group("Tools", Item("Connect GTK renderer", () => _ = ConnectAsync()), Item("Start integrated Shell preview", LaunchShellPreview), Item("Stop Shell preview", StopShellCanvas), Item("Inspect saved Shell actors", InspectShellActors), Item("System appearance / live VM", ShowVmCanvas), Item("Open VM / GDM reference capture", OpenReferenceCapture), Item("Shell / GDM preview guidance", ShellHelp));
@@ -187,14 +189,16 @@ internal sealed partial class DesignerWindow : Form
         outline.AfterSelect += (_, e) => { if (!synchronizing && e.Node.Tag is string key) SelectWidget(key); };
         outline.DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.Text) == true ? DragDropEffects.Copy : DragDropEffects.None;
         outline.DragDrop += (_, e) => Safe(() => { if (e.Data?.GetData(DataFormats.Text) is string type) Insert(type, outline.GetNodeAt(outline.PointToClient(new Point(e.X, e.Y)))?.Tag as string); });
-        canvas.WidgetSelected += key => { if (galleryType != null) return; if (key != null && (ModifierKeys & Keys.Control) != 0) ToggleSelection(key); else SelectWidget(key); };
-        canvas.WidgetDropped += (type, key, position) => Safe(() => { if (galleryType == null) Insert(type, key, position); });
-        canvas.ResizeRequested += (key, w, h) => Safe(() => { if (galleryType == null && ui?.FindKey(key) is { } node) { ui.SetProperties(node, new Dictionary<string, string> { ["width-request"] = w.ToString(), ["height-request"] = h.ToString() }); } });
+        canvas.WidgetSelected += key => { if (galleryType != null || !canvas.LayoutEditingEnabled) return; if (key != null && (ModifierKeys & Keys.Control) != 0) ToggleSelection(key); else SelectWidget(key); };
+        canvas.WidgetDropped += (type, key, position, native) => Safe(() => DropWidget(type, key, position, native));
+        canvas.CanMoveLayout = CanMoveLayoutWidget;
+        canvas.LayoutMoveRequested += (key, dx, dy, end) => Safe(() => MoveLayoutWidget(key, dx, dy, end));
+        canvas.ResizeRequested += (key, w, h) => Safe(() => { if (canvas.LayoutEditingEnabled && galleryType == null && ui?.FindKey(key) is { } node) { ui.SetProperties(node, new Dictionary<string, string> { ["width-request"] = w.ToString(), ["height-request"] = h.ToString() }); } });
         canvas.InputRequested += request => _ = ForwardInputAsync(request);
         rules.SelectedIndexChanged += (_, _) => { if (!synchronizing) { tokens.ClearSelected(); selectedRule = rules.SelectedIndex; ShowRule(); } };
         tokens.SelectedIndexChanged += (_, _) => { if (!synchronizing && tokens.SelectedIndex >= 0) ShowToken(); };
         sourceEditor.TextChanged += (_, _) => { if (!synchronizing && current != null) current.Change(sourceEditor.Text); };
-        toolkit.SelectedIndexChanged += (_, _) => { if (!synchronizing) { catalog.Clear(); FillToolbox(); ScheduleRender(); } };
+        toolkit.SelectedIndexChanged += (_, _) => { if (!synchronizing) { catalog.Clear(); FillToolbox(); if (current != null && IsUi(current.Path)) RefreshDocument(); ScheduleRender(); } };
         scheme.SelectedIndexChanged += (_, _) => ScheduleRender();
         previewWidth.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) ScheduleRender(); };
         previewHeight.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) ScheduleRender(); };
@@ -300,7 +304,7 @@ internal sealed partial class DesignerWindow : Form
     private void Activate(SourceDocument doc)
     {
         current = doc;
-        frame = null; canvas.SetFrame(null);
+        frame = null; canvas.LayoutEditingEnabled = false; canvas.SetFrame(null);
         selection = null;
         multiSelection.Clear(); canvas.SelectedKeys = [];
         galleryMatrix = false; galleryState = "normal";
@@ -317,6 +321,9 @@ internal sealed partial class DesignerWindow : Form
         foreach (TabPage tab in documents.TabPages) if (tab.Tag == doc) tab.Text = Path.GetFileName(doc.Path) + (doc.IsDirty ? " *" : "");
         if (doc == current)
         {
+            canvas.LayoutEditingEnabled = false;
+            canvas.Invalidate();
+            revision++;
             // Defer refresh until a PropertyGrid edit has returned to the message loop.
             BeginInvoke(new Action(() => { if (current == doc) RefreshDocument(); if (live) ScheduleRender(); }));
         }
@@ -334,7 +341,7 @@ internal sealed partial class DesignerWindow : Form
             sourceEditor.ReadOnly = !IsUi(current.Path) && !IsCss(current.Path) && Path.GetExtension(current.Path) != ".svg";
             if (IsUi(current.Path))
             {
-                ui = new UiDocument(current);
+                ui = new UiDocument(current, toolkit.SelectedIndex == 1 || Path.GetExtension(current.Path).Equals(".glade", StringComparison.OrdinalIgnoreCase));
                 var nodes = new Dictionary<XElement, TreeNode>();
                 foreach (var element in ui.Objects)
                 {
@@ -471,11 +478,15 @@ internal sealed partial class DesignerWindow : Form
             var editable = !prop.HasElements && !prop.Attributes().Any(a => a.Name.LocalName.StartsWith("bind-")) && name is not ("action-name" or "application" or "action-target");
             model.Add(name, Category(name), "Existing XML property", () => prop.Value, editable ? value => ui.Set(node, name, value) : null);
         }
-        foreach (var name in new[] { "width-request", "height-request", "margin-start", "margin-end", "margin-top", "margin-bottom", "halign", "valign", "hexpand", "vexpand", "visible", "sensitive" })
+        var pageFields = ContainerLayout.PageFields(kind);
+        foreach (var field in pageFields)
+            if (listed.Add(field.Name)) model.Add(field.Name, "Page metadata", "Page presentation property", () => UiDocument.Get(node, field.Name) ?? field.Default, value => { ContainerLayout.Validate(field, value); ui.Set(node, field.Name, value); }, field.Choices, field.Default);
+        foreach (var name in pageFields.Count == 0 && kind != "GtkNotebookPage" ? new[] { "width-request", "height-request", "margin-start", "margin-end", "margin-top", "margin-bottom", "halign", "valign", "hexpand", "vexpand", "visible", "sensitive" } : Array.Empty<string>())
             if (listed.Add(name)) model.Add(name, Category(name), "Common widget property; verify against the target toolkit", () => UiDocument.Get(node, name) ?? "", value => ui.Set(node, name, value), name is "halign" or "valign" ? ["fill", "start", "end", "center", "baseline"] : name is "visible" or "sensitive" or "hexpand" or "vexpand" ? ["true", "false"] : null);
+        if (ui.ChildSlot(node) is { } childSlot) model.Add("Slot", "Container layout", "Current source slot; change using the Layout menu", () => childSlot);
         foreach (var field in ui.LayoutFields(node))
             model.Add("Child " + field.Name, "Container layout", "Container-specific child property", () => ui.GetLayout(node, field), value => ui.SetLayout(node, field.Name, value), field.Choices, field.Default);
-        if (frame?.Widgets.FirstOrDefault(w => w.Key == selection) is { } geometry)
+        if (frameRevision == revision && frame?.Widgets.FirstOrDefault(w => w.Key == selection) is { } geometry)
         {
             model.Add("Allocated width", "Computed", "Native allocated size", () => geometry.Width.ToString("0.##"));
             model.Add("Allocated height", "Computed", "Native allocated size", () => geometry.Height.ToString("0.##"));
@@ -492,9 +503,12 @@ internal sealed partial class DesignerWindow : Form
     private void Insert(string type, string? key, int? position = null)
     {
         if (ui == null) { PreviewControl(); return; }
-        var parent = key == null ? null : ui.FindKey(key);
-        if (parent != null && UiDocument.EffectiveType(parent) is not ("GtkBox" or "GtkGrid" or "GtkOverlay" or "GtkWindow" or "GtkApplicationWindow" or "AdwApplicationWindow" or "AdwWindow" or "GtkScrolledWindow" or "GtkListBox" or "GtkFlowBox" or "GtkFixed" or "GtkPaned" or "GtkCenterBox" or "GtkStack" or "GtkHeaderBar" or "AdwHeaderBar" or "AdwPreferencesPage" or "AdwPreferencesGroup" or "AdwToolbarView" or "AdwNavigationPage" or "AdwBin" or "GtkFrame" or "GtkRevealer" or "GtkViewport")) parent = UiDocument.ParentOf(parent);
-        multiSelection.Clear(); selection = ui.Add(type, parent, position);
+        var model = ui;
+        var parent = key == null ? null : model.FindKey(key);
+        while (parent != null && (!ContainerLayout.CanContain(model.IsGtk3, UiDocument.EffectiveType(parent)) || UiDocument.EffectiveType(parent) == "GtkButton" && UiDocument.Get(parent, "label") != null)) parent = UiDocument.ParentOf(parent);
+        ChildPlacement? placement = null;
+        if (parent != null && !ChoosePlacement(parent, out placement)) return;
+        multiSelection.Clear(); selection = model.Add(type, parent, position, placement);
         RefreshDocument();
     }
     private void Duplicate() { if (ui != null && selection != null && ui.FindKey(selection) is { } node) { multiSelection.Clear(); selection = ui.Duplicate(node); RefreshDocument(); } }
@@ -513,7 +527,8 @@ internal sealed partial class DesignerWindow : Form
     private void ReparentWidget()
     {
         if (ui == null || selection == null || ui.FindKey(selection) is not { } node) return;
-        var candidates = ui.Objects.Where(n => n != node && !n.Ancestors().Contains(node)).ToArray();
+        var model = ui;
+        var candidates = model.Objects.Where(n => n != node && !n.Ancestors().Contains(node) && ContainerLayout.CanContain(model.IsGtk3, UiDocument.EffectiveType(n))).ToArray();
         using var dialog = new Form { Text = "Move widget to container", Width = 540, Height = 430, StartPosition = FormStartPosition.CenterParent };
         var list = new ListBox { Dock = DockStyle.Fill };
         list.Items.AddRange(candidates.Select(n => (object)(UiDocument.TypeOf(n) + " · " + UiDocument.IdOf(n))).ToArray());
@@ -521,7 +536,9 @@ internal sealed partial class DesignerWindow : Form
         dialog.Controls.Add(list); dialog.Controls.Add(button); dialog.AcceptButton = button;
         if (dialog.ShowDialog(this) == DialogResult.OK && list.SelectedIndex >= 0)
         {
-            multiSelection.Clear(); selection = ui.Reparent(node, candidates[list.SelectedIndex]);
+            var target = candidates[list.SelectedIndex];
+            if (!ChoosePlacement(target, out var placement, UiDocument.ParentOf(node) == target && UiDocument.EffectiveType(target) == "GtkGrid" ? model.GetGridPlacement(node) : null, UiDocument.ParentOf(node) == target ? model.KeyOf(node) : null)) return;
+            multiSelection.Clear(); selection = model.Reparent(node, target, placement);
             RefreshDocument();
         }
     }
@@ -659,6 +676,8 @@ internal sealed partial class DesignerWindow : Form
     private void ScheduleRender()
     {
         revision++;
+        canvas.LayoutEditingEnabled = false;
+        canvas.Invalidate();
         debounce.Stop();
         debounce.Start();
     }
@@ -718,7 +737,7 @@ internal sealed partial class DesignerWindow : Form
             if (version != revision || IsDisposed) return;
             ApplyFrame(result);
         }
-        catch (Exception e) { if (!IsDisposed) { Log("Preview: " + e.Message); frame = null; canvas.SetFrame(null); } }
+        catch (Exception e) { if (!IsDisposed) { Log("Preview: " + e.Message); frame = null; canvas.LayoutEditingEnabled = false; canvas.SetFrame(null); } }
         finally { rendering = false; if (renderPending) { renderPending = false; ScheduleRender(); } }
     }
     private static string SingleWidgetXml(string type, bool gtk3)
@@ -735,6 +754,8 @@ internal sealed partial class DesignerWindow : Form
     private void ApplyFrame(RenderFrame result)
     {
         frame = result;
+        frameRevision = revision;
+        canvas.LayoutEditingEnabled = galleryType == null && ui != null && current != null && IsUi(current.Path);
         canvas.SetFrame(result);
         if (galleryType == null) ShowWidget();
         else { canvas.SelectedKey = null; canvas.SelectedKeys = []; canvas.Invalidate(); }
@@ -743,7 +764,7 @@ internal sealed partial class DesignerWindow : Form
     }
     private async Task ForwardInputAsync(object request)
     {
-        if (renderer == null || rendering || frame == null) return;
+        if (renderer == null || rendering || frame == null || frameRevision != revision) return;
         // The renderer client serializes press/release messages in order.
         var version = revision;
         try { var result = await renderer.RequestAsync<RenderFrame>(request); if (version == revision && !IsDisposed) ApplyFrame(result); }

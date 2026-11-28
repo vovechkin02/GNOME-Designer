@@ -11,17 +11,22 @@ internal sealed class PreviewCanvas : Control
     private RectangleF destination;
     private Point? down;
     private string? downKey;
+    private bool movingLayout;
+    private Point? movePoint;
     private long lastMove;
     public string? SelectedKey { get; set; }
     public string[] SelectedKeys { get; set; } = [];
     private Point? dragPoint;
     public bool Interactive { get; set; }
     public bool ReadOnlySelection { get; set; }
+    public bool LayoutEditingEnabled { get; set; }
+    public Func<string, bool>? CanMoveLayout { get; set; }
     public string EmptyMessage { get; set; } = "Native GTK preview\nOpen a UI document and connect the WSL renderer.";
     public float Zoom { get; set; } = 1;
     public event Action<string?>? WidgetSelected;
-    public event Action<string, string?, int?>? WidgetDropped;
+    public event Action<string, string?, int?, Point>? WidgetDropped;
     public event Action<string, int, int>? ResizeRequested;
+    public event Action<string, int, int, Point>? LayoutMoveRequested;
     public event Action<object>? InputRequested;
 
     public PreviewCanvas()
@@ -35,6 +40,7 @@ internal sealed class PreviewCanvas : Control
 
     public void SetFrame(RenderFrame? value)
     {
+        CancelGesture();
         image?.Dispose();
         image = null;
         frame = value;
@@ -65,21 +71,38 @@ internal sealed class PreviewCanvas : Control
             var bounds = ToCanvas(selected);
             using var pen = new Pen(Color.FromArgb(99, 102, 241), 2);
             e.Graphics.DrawRectangle(pen, bounds.X, bounds.Y, bounds.Width, bounds.Height);
-            if (ReadOnlySelection) continue;
+            if (ReadOnlySelection || !LayoutEditingEnabled) continue;
             using var fill = new SolidBrush(Color.White);
-            foreach (var corner in new[] { new PointF(bounds.Left, bounds.Top), new PointF(bounds.Right, bounds.Top), new PointF(bounds.Left, bounds.Bottom), new PointF(bounds.Right, bounds.Bottom) })
+            foreach (var corner in new[] { new PointF(bounds.Right, bounds.Bottom) })
             {
                 var handle = new RectangleF(corner.X - 3, corner.Y - 3, 6, 6);
                 e.Graphics.FillRectangle(fill, handle);
                 e.Graphics.DrawRectangle(pen, handle.X, handle.Y, handle.Width, handle.Height);
             }
         }
-        if (!Interactive && dragPoint is { } point && frame.Widgets.FirstOrDefault(w => w.Key == Hit(point)) is { } target)
+        if (movingLayout && down is { } origin && movePoint is { } cursor && frame.Widgets.FirstOrDefault(w => w.Key == downKey) is { } moving)
+        {
+            var bounds = ToCanvas(moving);
+            bounds.Offset((cursor.X - origin.X) * destination.Width / frame.Width, (cursor.Y - origin.Y) * destination.Height / frame.Height);
+            using var ghost = new Pen(Color.MediumSlateBlue, 2) { DashStyle = DashStyle.Dash };
+            e.Graphics.DrawRectangle(ghost, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        }
+        if (!Interactive && LayoutEditingEnabled && dragPoint is { } point && frame.Widgets.FirstOrDefault(w => w.Key == Hit(point)) is { } target)
         {
             var bounds = ToCanvas(target);
             using var guide = new Pen(Color.FromArgb(99, 102, 241), 2) { DashStyle = DashStyle.Dash };
-            var y = point.Y < bounds.Top + bounds.Height / 2 ? bounds.Top : bounds.Bottom;
-            e.Graphics.DrawLine(guide, bounds.Left, y, bounds.Right, y);
+            var parent = frame.Widgets.FirstOrDefault(w => w.Key == target.ParentKey);
+            if ((parent?.Type is "GtkBox" or "GtkButtonBox") && parent.Orientation == "horizontal")
+            {
+                var x = point.X < bounds.Left + bounds.Width / 2 ? bounds.Left : bounds.Right;
+                e.Graphics.DrawLine(guide, x, bounds.Top, x, bounds.Bottom);
+            }
+            else if (parent?.Type is "GtkBox" or "GtkButtonBox" or "GtkListBox")
+            {
+                var y = point.Y < bounds.Top + bounds.Height / 2 ? bounds.Top : bounds.Bottom;
+                e.Graphics.DrawLine(guide, bounds.Left, y, bounds.Right, y);
+            }
+            else e.Graphics.DrawRectangle(guide, bounds.X, bounds.Y, bounds.Width, bounds.Height);
         }
     }
 
@@ -99,14 +122,24 @@ internal sealed class PreviewCanvas : Control
             InputRequested?.Invoke(new { method = "input", kind = "down", x = p.X, y = p.Y, button = e.Button == MouseButtons.Right ? 3 : 1 });
             return;
         }
+        if (LayoutEditingEnabled && !ReadOnlySelection && e.Button == MouseButtons.Left && (ModifierKeys & Keys.Alt) != 0 && Hit(e.Location) is { } fixedKey && CanMoveLayout?.Invoke(fixedKey) == true)
+        {
+            WidgetSelected?.Invoke(fixedKey);
+            movingLayout = true;
+            down = movePoint = p;
+            downKey = fixedKey;
+            Capture = true;
+            return;
+        }
         var selected = frame.Widgets.FirstOrDefault(w => w.Key == SelectedKey);
-        if (selected != null && !ReadOnlySelection)
+        if (selected != null && !ReadOnlySelection && LayoutEditingEnabled && e.Button == MouseButtons.Left)
         {
             var bounds = ToCanvas(selected);
             if (Math.Abs(e.X - bounds.Right) <= 7 && Math.Abs(e.Y - bounds.Bottom) <= 7)
             {
                 down = p;
                 downKey = selected.Key;
+                Capture = true;
                 return;
             }
         }
@@ -117,19 +150,41 @@ internal sealed class PreviewCanvas : Control
         base.OnMouseUp(e);
         var p = Native(e.Location);
         if (Interactive) InputRequested?.Invoke(new { method = "input", kind = "up", x = p.X, y = p.Y, button = e.Button == MouseButtons.Right ? 3 : 1 });
-        if (down != null && frame?.Widgets.FirstOrDefault(w => w.Key == downKey) is { } widget)
-            ResizeRequested?.Invoke(widget.Key, Math.Max(1, (int)widget.Width + p.X - down.Value.X), Math.Max(1, (int)widget.Height + p.Y - down.Value.Y));
-        down = null;
-        downKey = null;
+        var origin = down;
+        var key = downKey;
+        var wasMoving = movingLayout;
+        CancelGesture();
+        if (!Interactive && LayoutEditingEnabled && origin is { } start && frame?.Widgets.FirstOrDefault(w => w.Key == key) is { } widget && p != start)
+        {
+            if (wasMoving) LayoutMoveRequested?.Invoke(widget.Key, p.X - start.X, p.Y - start.Y, p);
+            else ResizeRequested?.Invoke(widget.Key, Math.Max(1, (int)widget.Width + p.X - start.X), Math.Max(1, (int)widget.Height + p.Y - start.Y));
+        }
     }
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (movingLayout) { movePoint = Native(e.Location); Invalidate(); return; }
         if (!Interactive || frame == null || !destination.Contains(e.Location) || Environment.TickCount64 - lastMove < 250) return;
         lastMove = Environment.TickCount64;
         var p = Native(e.Location);
         InputRequested?.Invoke(new { method = "input", kind = "move", x = p.X, y = p.Y });
     }
+    private void CancelGesture()
+    {
+        down = null;
+        downKey = null;
+        movingLayout = false;
+        movePoint = null;
+        if (Capture) Capture = false;
+        Invalidate();
+    }
+
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        if (!Capture && down != null) CancelGesture();
+    }
+
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         if (!Interactive || frame == null || !destination.Contains(e.Location)) return;
@@ -153,7 +208,7 @@ internal sealed class PreviewCanvas : Control
     }
     protected override void OnDragOver(DragEventArgs drgevent)
     {
-        drgevent.Effect = drgevent.Data?.GetDataPresent(DataFormats.Text) == true ? DragDropEffects.Copy : DragDropEffects.None;
+        drgevent.Effect = LayoutEditingEnabled && !Interactive && !ReadOnlySelection && drgevent.Data?.GetDataPresent(DataFormats.Text) == true ? DragDropEffects.Copy : DragDropEffects.None;
         dragPoint = PointToClient(new Point(drgevent.X, drgevent.Y)); Invalidate();
     }
     protected override void OnDragLeave(EventArgs e) { dragPoint = null; Invalidate(); base.OnDragLeave(e); }
@@ -161,17 +216,10 @@ internal sealed class PreviewCanvas : Control
     protected override void OnDragDrop(DragEventArgs drgevent)
     {
         var point = PointToClient(new Point(drgevent.X, drgevent.Y));
-        var key = Hit(point); int? position = null;
-        if (frame?.Widgets.FirstOrDefault(w => w.Key == key) is { } target && target.ParentKey != null && frame.Widgets.FirstOrDefault(w => w.Key == target.ParentKey) is { Type: "GtkBox" } parent)
-        {
-            var siblings = frame.Widgets.Where(w => w.ParentKey == parent.Key).ToArray();
-            var bounds = ToCanvas(target);
-            var horizontal = parent.Orientation == "horizontal";
-            position = Array.IndexOf(siblings, target) + ((horizontal ? point.X >= bounds.Left + bounds.Width / 2 : point.Y >= bounds.Top + bounds.Height / 2) ? 1 : 0);
-            key = parent.Key;
-        }
+        var key = Hit(point);
         dragPoint = null; Invalidate();
-        if (drgevent.Data?.GetData(DataFormats.Text) is string type) WidgetDropped?.Invoke(type, key, position);
+        if (LayoutEditingEnabled && !Interactive && !ReadOnlySelection && key != null && drgevent.Data?.GetData(DataFormats.Text) is string type)
+            WidgetDropped?.Invoke(type, key, null, Native(point));
     }
     protected override void Dispose(bool disposing)
     {
