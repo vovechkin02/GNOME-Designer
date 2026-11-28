@@ -1,11 +1,12 @@
-GNOME-Designer 0.3.0 packaging checks
-PASS: Python AST parsing of renderer, tools and tests.
+GNOME-Designer 0.4.0 packaging checks
+PASS: Python AST parsing of renderer, supervisor, tools and tests.
 PASS: JSON parsing of manifests and configuration.
 PASS: XML parsing of solution, projects, props and sample UI.
 PASS: Solution and project references resolve.
 PASS: Shell syntax (bash -n).
 PASS: GNOME Shell extension JavaScript module syntax (node --input-type=module --check).
-PASS: Two independent visual suite tests (manifest validation, real ImageMagick pixel comparison, mocked frame baseline creation/missing/failure workflow).
-NOT RUN: .NET 11 compilation and 19 C# core regression tests (SDK unavailable).
+PASS: Seven independent Shell supervisor tests (relative resource resolution, literal preservation, atomic JSON, trusted extension copying and validation, marked transport cleanup, mocked supervisor staging and termination).
+PASS: Two independent visual suite tests (real ImageMagick comparison and mocked frame/baseline workflow).
+NOT RUN: .NET 11 compilation and 21 C# core regression tests (SDK unavailable).
 NOT RUN: Native GTK3/GTK4 worker integration tests (PyGObject unavailable).
-NOT RUN: Windows UI, third-party native custom controls, GNOME Shell and GDM runtime qualification.
+NOT RUN: Windows UI, GNOME Shell capture, St stylesheet loading, scene and virtual-pointer runtime, actual Majoris extensions, GDM and VM runtime qualification.

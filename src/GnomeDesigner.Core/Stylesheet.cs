@@ -133,6 +133,24 @@ public sealed class Stylesheet
         if (string.IsNullOrWhiteSpace(selector) || selector.IndexOfAny(['{', '}', ';']) >= 0) throw new ArgumentException("Invalid selector.");
         source.Change(source.Text + $"\n{selector} {{\n}}\n");
     }
+    /// <summary>Edits the last unconditional exact selector, or adds one undoable rule.</summary>
+    public void SetSelectorDeclaration(string selector, string name, string value)
+    {
+        if (string.IsNullOrWhiteSpace(selector) || selector.IndexOfAny(['{', '}', ';']) >= 0)
+            throw new ArgumentException("Invalid selector.");
+        if (!Regex.IsMatch(name, @"^[\w-]+$")) throw new ArgumentException("Invalid CSS property name.");
+        value = ValidateValue(value);
+        var rule = Rules.LastOrDefault(candidate => candidate.Selector == selector && (candidate.Context?.Length ?? 0) == 0);
+        if (rule == null)
+        {
+            source.Change(source.Text + $"\n{selector} {{\n    {name}: {value};\n}}\n");
+            return;
+        }
+        var declaration = rule.Declarations.LastOrDefault(candidate => candidate.Name == name);
+        if (declaration == null) AddDeclaration(rule, name, value);
+        else Set(declaration, value);
+    }
+
     private static string ValidateValue(string value)
     {
         if (value.IndexOfAny(['{', '}', ';']) >= 0) throw new ArgumentException("Use the source editor for complex CSS syntax.");

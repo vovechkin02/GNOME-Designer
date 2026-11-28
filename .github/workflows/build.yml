@@ -17,5 +17,6 @@ jobs:
     steps:
       - run: apt-get update && apt-get install -y git ca-certificates python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gtk-3.0 xvfb xauth xdotool imagemagick fonts-noto-core
       - uses: actions/checkout@v4
+      - run: /usr/bin/python3 tests/test_shell_session.py
       - run: /usr/bin/python3 tests/test_visual_suite.py
       - run: /usr/bin/python3 tests/test_renderer.py

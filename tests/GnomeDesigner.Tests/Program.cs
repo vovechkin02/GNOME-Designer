@@ -7,7 +7,7 @@ internal static class Program
 {
     private static int Main()
     {
-        var tests = new Action[] { XmlRoundTrip, UndoRedo, TemplatePreservation, GridLayout, MoveAndDuplicate, CssEdits, CssErrors, DesignValidation, ConflictDetection, BatchAndWrap, StyleCandidates, DesignCorrection, Gallery, Svg, ContainerPacking, AtomicLayout, GridSpans, SelectorAncestry, NativeManifest };
+        var tests = new Action[] { XmlRoundTrip, UndoRedo, TemplatePreservation, GridLayout, MoveAndDuplicate, CssEdits, CssErrors, DesignValidation, ConflictDetection, BatchAndWrap, StyleCandidates, DesignCorrection, Gallery, Svg, ContainerPacking, AtomicLayout, GridSpans, SelectorAncestry, NativeManifest, ShellActorFrames, ShellStyleEdits };
         var failed = 0;
         foreach (var test in tests)
         {
@@ -16,6 +16,40 @@ internal static class Program
         }
         Console.WriteLine($"{tests.Length - failed}/{tests.Length} passed");
         return failed == 0 ? 0 : 1;
+    }
+
+    private static void ShellActorFrames()
+    {
+        var actor = new ShellActor("stage/0", "panel", "Panel", "panel-button bad:class", "hover focus", 15, 30, 40, 20, true, true, []);
+        var hidden = new ShellActor("stage/1", "hidden", "Actor", "", "", 10, 20, 5, 5, true, false, []);
+        var root = new ShellActor("stage", "", "Stage", "", "", 10, 20, 100, 80, true, true, [actor, hidden]);
+        var frame = new ShellFrame(1, 1, 100, 80, 10, 20, "png", root, 1, 1, "", "desktop", 1, "");
+        var parsed = ShellFrame.Parse(System.Text.Json.JsonSerializer.Serialize(frame, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+        var bounds = parsed.ToRenderFrame().Widgets;
+        Require(bounds.Length == 2 && bounds[1].X == 5 && bounds[1].Y == 10, "Shell geometry or hidden actor filtering failed.");
+        Require(actor.Selectors().Contains(".panel-button:hover") && actor.Selectors().Contains("#panel:focus") && !actor.Selectors().Contains(".bad:class"), "Unsafe or missing selector candidates.");
+        var duplicate = frame with { Root = root with { Children = [actor, actor] } };
+        try
+        {
+            _ = ShellFrame.Parse(System.Text.Json.JsonSerializer.Serialize(duplicate));
+            throw new Exception("Duplicate actor key was accepted.");
+        }
+        catch (FormatException) { }
+    }
+
+    private static void ShellStyleEdits()
+    {
+        var original = "/* keep */\n#panel {color: white;}\n@media (test) { #panel { color: red; } }";
+        var source = new SourceDocument("gnome-shell.css", original);
+        var stylesheet = new Stylesheet(source);
+        stylesheet.SetSelectorDeclaration("#panel", "color", "#6366F1");
+        Require(source.Text.Contains("#panel {color: #6366F1;}") && source.Text.Contains("color: red;"), "Unconditional rule edit changed the wrong rule.");
+        source.Undo();
+        Require(source.Text == original, "Shell rule edit did not undo atomically.");
+        stylesheet.SetSelectorDeclaration(".panel-button:hover", "border-radius", "8px");
+        Require(source.Text.Contains(".panel-button:hover") && source.Text.Contains("border-radius: 8px;"), "Shell rule creation failed.");
+        source.Undo();
+        Require(source.Text == original, "Shell rule creation did not undo atomically.");
     }
 
     private static void Require(bool value, string message)

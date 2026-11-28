@@ -1,0 +1,16 @@
+/* Illustrative GNOME Shell 48 overlay for testing the integrated canvas. */
+#panel {
+    background-color: #242424;
+    color: #ffffff;
+    height: 32px;
+}
+.panel-button {
+    border-radius: 8px;
+    padding: 0 8px;
+}
+.panel-button:hover {
+    background-color: #6366f1;
+}
+.dash-background {
+    border-radius: 8px;
+}

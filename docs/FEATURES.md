@@ -1,6 +1,6 @@
-# GNOME-Designer 0.3.0 feature coverage
+# GNOME-Designer 0.4.0 feature coverage
 
-Source inventory, not runtime qualification. Existing 0.2.0 functionality is retained; this pass extends five priority areas. See VERIFICATION.md for actual checks.
+Source inventory, not runtime qualification. Existing 0.3.0 functionality is retained; this pass implements the integrated GNOME Shell design canvas. See VERIFICATION.md for actual checks.
 
 | Area | Current implementation | Remaining limitations |
 |---|---|---|
@@ -12,7 +12,7 @@ Source inventory, not runtime qualification. Existing 0.2.0 functionality is ret
 | Design system | Persistent rules, token usage, typography and conservative numeric correction | Semantic token graph and cross-file refactoring |
 | Gallery | State matrix, RTL, supported sample models, GTK3/4 and light/dark comparisons | Exhaustive widget/state and DPI/high-contrast matrices |
 | Native preview | GResources, explicit substitution adapters, trusted GI control loading and native catalog registration, widget ancestry and diagnostic style inspection | Actual Majoris custom libraries must expose compatible GI classes and be qualified; templates, popups, IME and compositor limitations remain |
-| Desktop | Nested external Shell preview, saved CSS reload, actor metadata and CSS rule creation, reference capture viewer | In-canvas Shell interaction, production extension adapters, live VM/GDM and lock-screen previews |
+| Desktop | Integrated native screenshot canvas, synchronized St/Clutter actor tree, geometry selection, native metrics, live unsaved CSS overlays, actor-based selector editor, native stock scene controls, opt-in pointer interaction, trusted extension loading, capture export and supervised private profile | Native runtime not qualified; geometry hit testing is approximate, keyboard/IME forwarding, full Shell theme replacement, extension-specific scene adapters, VM/GDM and lock-screen live previews remain incomplete |
 | Assets | Native SVG preview, common SVG attribute editing, image/font viewing | Full vector drawing/path editing and editable resource manifests |
 | Visual QA | Manual baselines/heatmaps; automated manifest suite, explicit baseline update, failure exit codes, differences and reports | Native screenshot suites still require target-runtime execution; comprehensive accessibility/contrast/AT-SPI testing remains incomplete |
 | Packaging | .NET 11 version metadata, publish script, installer definition, CI, screenshot suite packaged with Windows app | No compiled Windows binaries or installer supplied |
@@ -20,3 +20,5 @@ Source inventory, not runtime qualification. Existing 0.2.0 functionality is ret
 ## Implementation boundaries
 
 WinForms on .NET 11 and separate PyGObject preview workers are retained. Native CSS diagnostic output uses GTK's own debug representation and is intentionally not parsed as a stable schema. Candidate matching is independent of that diagnostic dump. Native control loading is opt-in and only for installed, trusted and design-safe GI libraries; it is not a sandbox or a production application runner. Docking is a four-slot swap mechanism, not a full IDE docking engine. Baseline comparisons are image-based and environment-dependent. No application logic generation or production service integration was added.
+
+The Shell canvas uses a separate GJS extension and Python supervisor. Frames and metadata are emitted together, and native screenshot-taken signals align measurements with captures. The CSS preview is an overlay, not a replacement for the base Shell theme. Only the selected source document is staged; changes in imported CSS and extension source trees may require restart. Trusted extensions are copied to the disposable profile and may execute code as the Linux user. They are not sandboxed.

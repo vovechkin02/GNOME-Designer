@@ -16,6 +16,8 @@ internal sealed class PreviewCanvas : Control
     public string[] SelectedKeys { get; set; } = [];
     private Point? dragPoint;
     public bool Interactive { get; set; }
+    public bool ReadOnlySelection { get; set; }
+    public string EmptyMessage { get; set; } = "Native GTK preview\nOpen a UI document and connect the WSL renderer.";
     public float Zoom { get; set; } = 1;
     public event Action<string?>? WidgetSelected;
     public event Action<string, string?, int?>? WidgetDropped;
@@ -50,7 +52,7 @@ internal sealed class PreviewCanvas : Control
         base.OnPaint(e);
         if (image == null || frame == null)
         {
-            TextRenderer.DrawText(e.Graphics, "Native GTK preview\nOpen a UI document and connect the WSL renderer.", Font, ClientRectangle, Color.DimGray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, EmptyMessage, Font, ClientRectangle, Color.DimGray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             return;
         }
         var fit = Math.Min((Width - 32f) / image.Width, (Height - 32f) / image.Height);
@@ -63,10 +65,11 @@ internal sealed class PreviewCanvas : Control
             var bounds = ToCanvas(selected);
             using var pen = new Pen(Color.FromArgb(99, 102, 241), 2);
             e.Graphics.DrawRectangle(pen, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            if (ReadOnlySelection) continue;
             using var fill = new SolidBrush(Color.White);
-            foreach (var point in new[] { new PointF(bounds.Left, bounds.Top), new PointF(bounds.Right, bounds.Top), new PointF(bounds.Left, bounds.Bottom), new PointF(bounds.Right, bounds.Bottom) })
+            foreach (var corner in new[] { new PointF(bounds.Left, bounds.Top), new PointF(bounds.Right, bounds.Top), new PointF(bounds.Left, bounds.Bottom), new PointF(bounds.Right, bounds.Bottom) })
             {
-                var handle = new RectangleF(point.X - 3, point.Y - 3, 6, 6);
+                var handle = new RectangleF(corner.X - 3, corner.Y - 3, 6, 6);
                 e.Graphics.FillRectangle(fill, handle);
                 e.Graphics.DrawRectangle(pen, handle.X, handle.Y, handle.Width, handle.Height);
             }
@@ -82,7 +85,7 @@ internal sealed class PreviewCanvas : Control
 
     private RectangleF ToCanvas(WidgetBounds w) => new(destination.X + (float)w.X * destination.Width / frame!.Width, destination.Y + (float)w.Y * destination.Height / frame.Height, (float)w.Width * destination.Width / frame.Width, (float)w.Height * destination.Height / frame.Height);
     private Point Native(Point p) => frame == null || destination.Width <= 0 ? Point.Empty : new((int)((p.X - destination.X) * frame.Width / destination.Width), (int)((p.Y - destination.Y) * frame.Height / destination.Height));
-    private string? Hit(Point p) => frame?.Widgets.Where(w => ToCanvas(w).Contains(p)).OrderBy(w => w.Width * w.Height).ThenByDescending(w => Array.IndexOf(frame.Widgets, w)).FirstOrDefault()?.Key;
+    private string? Hit(Point p) => !destination.Contains(p) ? null : frame?.Widgets.Where(w => ToCanvas(w).Contains(p)).OrderBy(w => w.Width * w.Height).ThenByDescending(w => Array.IndexOf(frame.Widgets, w)).FirstOrDefault()?.Key;
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
@@ -92,11 +95,12 @@ internal sealed class PreviewCanvas : Control
         var p = Native(e.Location);
         if (Interactive)
         {
+            if (!destination.Contains(e.Location)) return;
             InputRequested?.Invoke(new { method = "input", kind = "down", x = p.X, y = p.Y, button = e.Button == MouseButtons.Right ? 3 : 1 });
             return;
         }
         var selected = frame.Widgets.FirstOrDefault(w => w.Key == SelectedKey);
-        if (selected != null)
+        if (selected != null && !ReadOnlySelection)
         {
             var bounds = ToCanvas(selected);
             if (Math.Abs(e.X - bounds.Right) <= 7 && Math.Abs(e.Y - bounds.Bottom) <= 7)
@@ -121,14 +125,14 @@ internal sealed class PreviewCanvas : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (!Interactive || frame == null || Environment.TickCount64 - lastMove < 250) return;
+        if (!Interactive || frame == null || !destination.Contains(e.Location) || Environment.TickCount64 - lastMove < 250) return;
         lastMove = Environment.TickCount64;
         var p = Native(e.Location);
         InputRequested?.Invoke(new { method = "input", kind = "move", x = p.X, y = p.Y });
     }
     protected override void OnMouseWheel(MouseEventArgs e)
     {
-        if (!Interactive) return;
+        if (!Interactive || frame == null || !destination.Contains(e.Location)) return;
         var p = Native(e.Location);
         InputRequested?.Invoke(new { method = "input", kind = "scroll", x = p.X, y = p.Y, button = e.Delta > 0 ? 4 : 5 });
     }

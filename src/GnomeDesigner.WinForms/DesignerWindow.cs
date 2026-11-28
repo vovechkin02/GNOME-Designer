@@ -91,6 +91,7 @@ internal sealed partial class DesignerWindow : Form
         var assetPage = Page("Asset", asset);
         assetPage.Controls.Add(assetInfo);
         views.TabPages.Add(assetPage);
+        InitializeShellCanvas();
         editor.Panel1.Controls.Add(views);
         editor.Panel1.Controls.Add(documents);
         var diagnostics = new TabControl { Dock = DockStyle.Fill };
@@ -152,7 +153,7 @@ internal sealed partial class DesignerWindow : Form
         Group("Edit", Item("Undo", () => current?.Undo(), Keys.Control | Keys.Z), Item("Redo", () => current?.Redo(), Keys.Control | Keys.Y), Item("Duplicate widget", Duplicate), Item("Delete widget", Delete), Item("Move up", () => Move(-1)), Item("Move down", () => Move(1)), Item("Copy widget XML", CopyWidget), Item("Paste widget XML", PasteWidget), Item("Reparent widget", ReparentWidget), Item("Add CSS class / rule", AddClassRule), Item("Wrap selection in horizontal box", () => WrapSelection("horizontal")), Item("Wrap selection in vertical box", () => WrapSelection("vertical")), Item("Unwrap selected box", UnwrapSelection));
         Group("View", Item("Refresh preview", ScheduleRender, Keys.F5), Item("Control gallery", OpenGallery), Item("Preview toolbox control", PreviewControl), Item("Control state matrix", ShowGalleryMatrix), Item("Select preview state", ChooseGalleryState), Item("Toggle RTL preview", () => { rightToLeftPreview = !rightToLeftPreview; ScheduleRender(); }), Item("Zoom in", () => Zoom(.25f)), Item("Zoom out", () => Zoom(-.25f)), Item("Reset zoom", () => { canvas.Zoom = 1; canvas.Invalidate(); }));
         Group("Theme", Item("Load preview stylesheet", LoadStyles), Item("Clear preview styles", () => { styles.Clear(); ScheduleRender(); }), Item("Add CSS rule", AddRule), Item("Add CSS declaration", AddDeclaration), Item("Edit selected color", EditColor), Item("Design system settings", EditDesignRules), Item("Validate open documents", ValidateAll), Item("Validate repository", ValidateProject), Item("Correct current spacing / radius / duration", CorrectDesign), Item("Inspect selected widget style candidates", InspectStyles), Item("Inspect native CSS node tree", () => _ = InspectNativeCssAsync()), Item("Find selected token usages", FindTokenUses), Item("Compile SCSS preview", () => _ = CompileScssAsync()));
-        Group("Tools", Item("Connect GTK renderer", () => _ = ConnectAsync()), Item("Launch nested Shell preview", LaunchShellPreview), Item("Inspect nested Shell actors", InspectShellActors), Item("Open VM / GDM reference capture", OpenReferenceCapture), Item("Shell / GDM preview guidance", ShellHelp));
+        Group("Tools", Item("Connect GTK renderer", () => _ = ConnectAsync()), Item("Start integrated Shell preview", LaunchShellPreview), Item("Stop Shell preview", StopShellCanvas), Item("Inspect saved Shell actors", InspectShellActors), Item("Open VM / GDM reference capture", OpenReferenceCapture), Item("Shell / GDM preview guidance", ShellHelp));
         Group("Workspace", Item("Float project / toolbox", () => panels.Toggle("Project / Toolbox")), Item("Float outline / styles", () => panels.Toggle("Outline / Styles")), Item("Float properties", () => panels.Toggle("Properties")), Item("Float diagnostics", () => panels.Toggle("Diagnostics")), Item("Restore docked panels", panels.RestoreDocked), Item("Reset dock layout", panels.Reset), Item("Split source and preview", ToggleSplitView));
         Group("Visual QA", Item("Compare GTK3 / GTK4 or light / dark", () => _ = ComparePreviewAsync()), Item("Save preview baseline", SaveBaseline), Item("Compare against baseline", CompareBaseline), Item("Accessibility audit", AuditAccessibility), Item("Run visual regression suite", () => _ = RunVisualSuiteAsync(false)), Item("Update visual suite baselines", () => _ = RunVisualSuiteAsync(true)));
         Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Load trusted native controls", LoadNativeControls), Item("Clear native controls", ClearNativeControls), Item("Edit SVG geometry / colors", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
@@ -309,7 +310,8 @@ internal sealed partial class DesignerWindow : Form
         galleryMatrix = false; galleryState = "normal";
         selectedRule = -1;
         galleryType = null;
-        views.SelectedIndex = IsUi(doc.Path) || IsCss(doc.Path) ? 0 : 1;
+        if (shellDocument == doc || (shellDocument == null && IsCss(doc.Path) && IsShellStylesheet(doc.Path))) views.SelectedTab = shellPage;
+        else views.SelectedIndex = IsUi(doc.Path) || IsCss(doc.Path) ? 0 : 1;
         RefreshDocument();
         ScheduleRender();
     }
@@ -393,6 +395,7 @@ internal sealed partial class DesignerWindow : Form
     {
         if (current == null || !ConfirmClose(current)) return;
         var closing = current;
+        if (closing == shellDocument) StopShellCanvas();
         closing.Changed -= DocumentChanged;
         open.Remove(closing);
         documents.TabPages.Remove(documents.TabPages.Cast<TabPage>().First(p => p.Tag == closing));
@@ -407,6 +410,8 @@ internal sealed partial class DesignerWindow : Form
         settings.Width = previewWidth.Text; settings.Height = previewHeight.Text; settings.Floating = panels.Snapshot(); settings.DockLocations = panels.SnapshotLocations();
         try { settings.Save(); } catch (Exception error) { Log(error.Message); }
         panels.RestoreDocked();
+        StopShellCanvas();
+        shellTimer.Dispose();
         debounce.Stop();
         if (renderer != null) _ = renderer.DisposeAsync();
     }
@@ -646,17 +651,12 @@ internal sealed partial class DesignerWindow : Form
     private void Zoom(float delta) { canvas.Zoom = Math.Clamp(canvas.Zoom + delta, .25f, 3f); canvas.Invalidate(); }
     private void LaunchShellPreview()
     {
-        if (current == null || Path.GetExtension(current.Path).ToLowerInvariant() != ".css" || current.IsDirty || !Path.IsPathRooted(current.Path))
-            throw new InvalidOperationException("Open and save a GNOME Shell CSS file first.");
-        if (MessageBox.Show(this, "Launch an experimental nested GNOME Shell session using a disposable profile? This requires GNOME Shell 48 and a compatible Wayland environment. It does not modify the host theme.", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-        shellActorPath = Path.Combine(Path.GetTempPath(), "gnome-designer-actors-" + Guid.NewGuid() + ".json");
-        var script = Path.Combine(AppContext.BaseDirectory, "renderers", "shell-preview", "launch.sh");
-        var info = new System.Diagnostics.ProcessStartInfo("wsl.exe") { UseShellExecute = false };
-        foreach (var argument in new[] { "-d", distribution.Text.Trim(), "--exec", "bash", "-c", "exec bash \"$(wslpath -a \"$1\")\" \"$(wslpath -a \"$2\")\" \"$(wslpath -a \"$3\")\"", "gnome-designer-shell", script, current.Path, shellActorPath })
-            info.ArgumentList.Add(argument);
-        System.Diagnostics.Process.Start(info)?.Dispose();
+        if (current == null || !current.Path.EndsWith(".css", StringComparison.OrdinalIgnoreCase) || !Path.IsPathRooted(current.Path) || !File.Exists(current.Path))
+            throw new InvalidOperationException("Open an existing GNOME Shell CSS file first. Unsaved edits can be previewed.");
+        if (MessageBox.Show(this, "Start a disposable nested GNOME Shell 48 preview? Native screenshots of this nested desktop are transferred to Windows. Use a trusted development environment and stylesheet; do not open private content in the preview. The parent desktop theme is not changed.", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        StartShellCanvas(current);
     }
-    private void ShellHelp() => MessageBox.Show(this, "GNOME Shell and GDM CSS can be opened and edited. Native St/Mutter and login screen previews require a separate GNOME session or Majoris VM; the GTK renderer cannot represent these accurately. See docs/PREVIEW.md.", Text);
+    private void ShellHelp() => MessageBox.Show(this, "The GNOME Shell tab captures and inspects a separate native GNOME Shell 48 session. Use the scene toolbar or interact with the external nested window. GTK cannot render St or GDM; live login and lock-screen previews still require isolated VM integration. See docs/PREVIEW.md.", Text);
 
     private void ScheduleRender()
     {
@@ -698,6 +698,7 @@ internal sealed partial class DesignerWindow : Form
         if (rendering) { renderPending = true; return; }
         if (current == null && galleryType == null) return;
         if (galleryType == null && current != null && !IsUi(current.Path) && !IsCss(current.Path)) return;
+        if (galleryType == null && current != null && IsShellStylesheet(current.Path)) return;
         rendering = true;
         var version = revision;
         try
@@ -712,14 +713,8 @@ internal sealed partial class DesignerWindow : Form
             var gtk3 = toolkit.SelectedIndex == 1;
             var previewDoc = current != null && IsUi(current.Path) ? current : open.LastOrDefault(d => IsUi(d.Path));
             var xml = galleryType != null ? (galleryMatrix ? GalleryDocuments.Matrix(galleryType, gtk3) : SingleWidgetXml(galleryType, gtk3)) : previewDoc?.Text ?? (gtk3 ? SingleWidgetXml("GtkButton", true) : File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "widget-gallery.ui")));
-            var activeStyles = styles.Concat(current != null && Path.GetExtension(current.Path).Equals(".css", StringComparison.OrdinalIgnoreCase) ? new[] { current.Path } : []).Distinct().Select(path => new { path = Path.IsPathRooted(path) ? path : "", text = open.FirstOrDefault(d => d.Path == path)?.Text ?? File.ReadAllText(path) }).ToArray();
+            var activeStyles = styles.Where(path => !IsShellStylesheet(path)).Concat(current != null && !IsShellStylesheet(current.Path) && Path.GetExtension(current.Path).Equals(".css", StringComparison.OrdinalIgnoreCase) ? new[] { current.Path } : []).Distinct().Select(path => new { path = Path.IsPathRooted(path) ? path : "", text = open.FirstOrDefault(d => d.Path == path)?.Text ?? File.ReadAllText(path) }).ToArray();
             if (current != null && Path.GetExtension(current.Path).Equals(".scss", StringComparison.OrdinalIgnoreCase)) Log("Use Theme > Compile SCSS preview to produce a separate CSS file.");
-            if (current != null && IsCss(current.Path) && (current.Path.Contains("gnome-shell", StringComparison.OrdinalIgnoreCase) || current.Path.Contains("gdm", StringComparison.OrdinalIgnoreCase)))
-            {
-                Log("Shell/GDM stylesheet: use a native GNOME session for an accurate preview.");
-                frame = null; canvas.SetFrame(null);
-                return;
-            }
             status.Text = "Rendering native GTK...";
             var result = await client.RequestAsync<RenderFrame>(new { method = "render", xml, rootKey = galleryType == null && previewDoc == current ? RootKey(selection) : null, styles = activeStyles, resources = resourceFiles.ToArray(), adapters, nativeControls, state = galleryState, matrix = galleryMatrix, gallery = galleryType != null, rtl = rightToLeftPreview, dark = scheme.SelectedIndex == 1, width = int.TryParse(previewWidth.Text, out var w) ? w : 800, height = int.TryParse(previewHeight.Text, out var h) ? h : 600 });
             if (version != revision || IsDisposed) return;

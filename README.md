@@ -1,4 +1,4 @@
-# GNOME-Designer 0.3.0
+# GNOME-Designer 0.4.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,17 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.3.0
+## New in 0.4.0
+
+- **GNOME Shell design tab:** native stage screenshots and matching actor metadata, geometry-based selection, synchronized hierarchy and read-only native properties, fit/zoom, freeze and PNG export.
+- **Shell theme editing:** select an actor's class, name or active pseudo-class, edit an exact CSS declaration using a property catalog and color picker, and preview unsaved source revisions. Undo/redo and explicit saves remain in the original document model.
+- **Shell interaction:** desktop, overview, applications, calendar and quick settings scenes; optional mouse-only interaction forwarded to the nested compositor. No arbitrary script evaluation or application logic editing.
+- **Trusted extensions:** opt in to copying built GNOME Shell 48 extensions (including compatible Majoris components) into the disposable profile. Restart the session to load changes.
+- **Session lifecycle:** separate D-Bus and dconf profile, temporary stylesheet revisions, relative resource resolution, revision diagnostics, stop and heartbeat timeout. A nested session is not a security sandbox.
+
+Open `samples/shell-preview-example.css`, choose Tools > Start integrated Shell preview, and use the GNOME Shell tab. See [preview setup](docs/PREVIEW.md) for prerequisites and limitations.
+
+## Previously in 0.3.0
 
 - **Workspace:** drag panel group headers onto other headers to swap dock slots; float/redock and persist placement. Workspace > Reset dock layout restores the defaults.
 - **Layout:** GTK3 Box, Fixed, Paned, Stack and Overlay child properties; GTK4 Grid and Overlay layout fields; grid insertion respects spans; single-step resize and safe unwrap.
@@ -31,4 +41,4 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 
 ## Scope and verification
 
-The tool does not implement application logic, event handler generation, production service execution or permanent host theme installation. Native loading is implemented for compatible trusted GI libraries; real Majoris custom library qualification, authoritative cascade/source provenance, arbitrary tab docking/auto-hide, full GNOME Shell canvas, live GDM/VM transport and full vector editing remain incomplete. See [feature inventory](docs/FEATURES.md), [preview setup](docs/PREVIEW.md) and [verification checklist](docs/VERIFICATION.md). Windows/WSL compilation and native execution were not available in the packaging environment.
+The tool does not implement application logic, event handler generation, production service execution or permanent host theme installation. Native loading is implemented for compatible trusted GI libraries; real Majoris custom library qualification, authoritative cascade/source provenance, arbitrary tab docking/auto-hide, full Shell theme replacement and exact hit-testing/keyboard forwarding, live GDM/VM transport and full vector editing remain incomplete. See [feature inventory](docs/FEATURES.md), [preview setup](docs/PREVIEW.md) and [verification checklist](docs/VERIFICATION.md). Windows/WSL compilation and native execution were not available in the packaging environment.
