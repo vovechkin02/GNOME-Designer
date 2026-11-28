@@ -295,9 +295,21 @@ internal sealed partial class DesignerWindow
     {
         if (current == null || !current.Path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) return;
         var doc = current;
-        using var editor = new SvgEditorWindow(doc, (text, width, height) => RenderSvgImageAsync(doc, text, width, height));
+        using var editor = new SvgEditorWindow(doc, (text, width, height) => RenderSvgImageAsync(doc, text, width, height), RunSvgBooleanAsync);
         editor.ShowDialog(this);
         _ = PreviewSvgAsync();
+    }
+
+    private async Task<string> RunSvgBooleanAsync(string input, string operation)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "gnome-designer-boolean-" + Guid.NewGuid().ToString("N") + ".svg");
+        var script = Path.Combine(AppContext.BaseDirectory, "renderers", "svg_boolean.py");
+        try
+        {
+            File.WriteAllText(path, input, new System.Text.UTF8Encoding(false));
+            return await RunWslAsync("bash", "-c", "exec /usr/bin/python3 \"$(wslpath -a \"$1\")\" \"$2\" \"$(wslpath -a \"$3\")\"", "gnome-designer", script, operation, path);
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
     }
 
     private async Task<Bitmap> RenderSvgImageAsync(SourceDocument doc, string text, int width, int height, bool preserveAspect = false)

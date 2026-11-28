@@ -1,4 +1,4 @@
-# GNOME-Designer 0.12.0
+# GNOME-Designer 0.13.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,17 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.12.0
+## New in 0.13.0
+
+- **Advanced vector selection:** Ctrl/Shift-click, marquee and select-all, shared bounding boxes, batch move, resize, rotate and delete, plus numeric root geometry bounds.
+- **Arrangement:** align six edges/centers, distribute horizontal or vertical centers or equal gaps; curve extrema and transformed geometry bounds are evaluated in root coordinates.
+- **Boolean paths:** union, difference, intersection and exclusion via an isolated Inkscape geometry job; adjacent sibling closed shapes only, native curves retained when returned, empty results and atomic undo supported.
+- **Gradients:** create linear/radial fills, drag start/end/center/radius/focus and stop offsets, edit stop color/opacity, add/remove stops, support explicit bounding-box and user-space units and gradient transforms.
+- **Qualification:** thirteen new core test cases and six independent Boolean tests, including actual native result-mask rendering. See [SVG Designer](docs/SVG-DESIGNER.md) and `samples/vector-advanced.svg`.
+
+For existing WSL installations, install Inkscape (`sudo apt-get install inkscape`) to enable Boolean operations. Other SVG editing remains available without Inkscape.
+
+## Previously in 0.12.0
 
 - **Native Majoris controls:** opt-in versioned ImageKit and Media GI profiles, fixed Toolbar C ABI GType registration, native catalog and observed-value provenance.
 - **Visual fixtures:** deterministic ImageKit memory texture, idle Media view/controls, native Toolbar and group composition; preview-only samples, no application sessions.

@@ -22,7 +22,43 @@ internal sealed class SvgCanvas : Control
     private SvgPath? dragPath;
     private SvgPoint[] pending = [];
     public XDocument? Document { get; private set; }
-    public XElement? Selection { get; set; }
+    private XElement? selection;
+    private readonly List<XElement> selectedShapes = [];
+    private string? gradientHandle;
+    private bool marquee;
+    public XElement? Selection
+    {
+        get => selection;
+        set
+        {
+            selection = value;
+            if (value == null || !selectedShapes.Contains(value))
+            {
+                selectedShapes.Clear();
+                if (value != null && SvgEditing.IsShape(value)) selectedShapes.Add(value);
+            }
+        }
+    }
+    public IReadOnlyList<XElement> SelectedShapes => selectedShapes;
+    public string? PreferredGradientHandle { get; set; }
+    public void SetSelection(IEnumerable<XElement> nodes)
+    {
+        var next = nodes.Where(n => n.Document == Document && SvgEditing.IsShape(n)).Distinct().ToArray();
+        selectedShapes.Clear();
+        selectedShapes.AddRange(next);
+        selection = selectedShapes.LastOrDefault();
+        SelectedSegment = -1;
+        SelectionChanged?.Invoke(selection);
+        Invalidate();
+    }
+    public void SelectSingle(XElement? node)
+    {
+        selectedShapes.Clear();
+        Selection = node;
+        SelectedSegment = -1;
+        SelectionChanged?.Invoke(node);
+        Invalidate();
+    }
     public string Tool { get; set; } = "Select";
     public double Zoom { get; set; } = 1;
     public bool Snap { get; set; }
@@ -31,6 +67,7 @@ internal sealed class SvgCanvas : Control
     public event Action<XElement?>? SelectionChanged;
     public event Action<XElement>? Edited;
     public event Action<int>? SegmentChanged;
+    public event Action<string>? GradientHandleChanged;
     public event Action<string>? Error;
 
     public SvgCanvas()
@@ -42,10 +79,11 @@ internal sealed class SvgCanvas : Control
     }
     public void SetDocument(XDocument? document)
     {
+        if (Document != document) { selectedShapes.Clear(); selection = null; }
         Document = document;
         valid = false;
         pending = [];
-        dragging = false; resizing = false; activeHandle = null; dragPath = null;
+        dragging = false; resizing = false; activeHandle = null; dragPath = null; gradientHandle = null; marquee = false;
         if (document?.Root != null)
         {
             try { viewport = SvgViewport.FromRoot(document.Root); valid = true; }
@@ -148,6 +186,17 @@ internal sealed class SvgCanvas : Control
         using var outline = TryOutline(node);
         return outline is { PointCount: > 0 } ? outline.GetBounds() : RectangleF.Empty;
     }
+    private RectangleF BatchBounds()
+    {
+        var bounds = new List<RectangleF>();
+        foreach (var node in selectedShapes)
+        {
+            using var outline = TryOutline(node);
+            if (outline is { PointCount: > 0 }) bounds.Add(outline.GetBounds());
+        }
+        return bounds.Count == 0 ? RectangleF.Empty : bounds.Aggregate(RectangleF.Union);
+    }
+    private SvgGradient? ActiveGradient() => Selection != null && selectedShapes.Count == 1 ? SvgGradient.Find(Selection) : null;
     public SvgPoint SelectionCenter(XElement node)
     {
         if (!valid) throw new InvalidOperationException("No valid SVG viewport.");
@@ -189,13 +238,13 @@ internal sealed class SvgCanvas : Control
             {
                 g.DrawPath(accent, outline);
                 var bounds = outline.GetBounds();
-                if (Tool == "Select")
+                if (Tool == "Select" && selectedShapes.Count <= 1)
                 {
                     g.DrawRectangle(dotted, bounds.X, bounds.Y, bounds.Width, bounds.Height);
                     g.FillRectangle(Brushes.White, bounds.Right - 4, bounds.Bottom - 4, 8, 8);
                     g.DrawRectangle(accent, bounds.Right - 4, bounds.Bottom - 4, 8, 8);
                 }
-                if (dragging && Tool == "Select")
+                if (dragging && Tool == "Select" && selectedShapes.Count <= 1 && !marquee)
                 {
                     if (resizing) g.DrawRectangle(dotted, bounds.X, bounds.Y, Math.Max(1, mouseNow.X - bounds.X), Math.Max(1, mouseNow.Y - bounds.Y));
                     else g.DrawRectangle(dotted, bounds.X + mouseNow.X - mouseDown.X, bounds.Y + mouseNow.Y - mouseDown.Y, bounds.Width, bounds.Height);
@@ -226,6 +275,52 @@ internal sealed class SvgCanvas : Control
                 catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException) { }
             }
         }
+        if (Tool == "Select" && selectedShapes.Count > 1)
+        {
+            foreach (var node in selectedShapes.Where(n => n != Selection))
+            {
+                using var outline = TryOutline(node);
+                if (outline is { PointCount: > 0 }) g.DrawPath(accent, outline);
+            }
+            var bounds = BatchBounds();
+            g.DrawRectangle(dotted, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            g.FillRectangle(Brushes.White, bounds.Right - 4, bounds.Bottom - 4, 8, 8);
+            g.DrawRectangle(accent, bounds.Right - 4, bounds.Bottom - 4, 8, 8);
+            if (dragging && !marquee)
+            {
+                if (resizing) g.DrawRectangle(dotted, bounds.X, bounds.Y, Math.Max(1, mouseNow.X - bounds.X), Math.Max(1, mouseNow.Y - bounds.Y));
+                else g.DrawRectangle(dotted, bounds.X + mouseNow.X - mouseDown.X, bounds.Y + mouseNow.Y - mouseDown.Y, bounds.Width, bounds.Height);
+            }
+        }
+        if (marquee && dragging)
+        {
+            var region = MarqueeBounds();
+            using var shade = new SolidBrush(Color.FromArgb(35, accent.Color));
+            g.FillRectangle(shade, region);
+            g.DrawRectangle(dotted, region.X, region.Y, region.Width, region.Height);
+        }
+        if (Tool == "Gradient")
+        {
+            try
+            {
+                if (ActiveGradient() is { } gradient)
+                {
+                    var handles = gradient.Handles().ToArray();
+                    PointF Position(SvgPoint point) => P(Mapping.Apply(point));
+                    g.DrawLine(accent, Position(handles[0].Point), Position(handles[1].Point));
+                    foreach (var (name, point) in handles)
+                    {
+                        var p = Position(point);
+                        if (gradientHandle == name && dragging) p = mouseNow;
+                        var stop = name.StartsWith("Stop ");
+                        var radius = stop ? 3 : 6;
+                        if (stop) { g.FillEllipse(Brushes.Gold, p.X-radius, p.Y-radius, radius*2, radius*2); g.DrawEllipse(accent, p.X-radius, p.Y-radius, radius*2, radius*2); }
+                        else { g.FillRectangle(Brushes.White, p.X-radius, p.Y-radius, radius*2, radius*2); g.DrawRectangle(accent, p.X-radius, p.Y-radius, radius*2, radius*2); }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException) { }
+        }
         if (pending.Length > 0)
         {
             try
@@ -236,7 +331,7 @@ internal sealed class SvgCanvas : Control
             }
             catch (FormatException) { }
         }
-        if (dragging && Tool is not ("Select" or "Nodes"))
+        if (dragging && Tool is not ("Select" or "Nodes" or "Gradient"))
         {
             if (Tool is "Line" or "Cubic" or "Quadratic" or "Arc") g.DrawLine(dotted, mouseDown, mouseNow);
             else
@@ -248,12 +343,13 @@ internal sealed class SvgCanvas : Control
     }
     public void CancelGesture()
     {
-        dragging = false; resizing = false; panning = false; activeHandle = null; dragPath = null; pending = []; Capture = false; Invalidate();
+        dragging = false; resizing = false; panning = false; activeHandle = null; dragPath = null; gradientHandle = null; marquee = false; pending = []; Capture = false; Invalidate();
     }
     private void SelectNode(XElement? node)
     {
-        Selection = node; SelectedSegment = -1; SelectionChanged?.Invoke(node); Invalidate();
+        SelectSingle(node);
     }
+    private Rectangle MarqueeBounds() => Rectangle.FromLTRB(Math.Min(mouseDown.X, mouseNow.X), Math.Min(mouseDown.Y, mouseNow.Y), Math.Max(mouseDown.X, mouseNow.X), Math.Max(mouseDown.Y, mouseNow.Y));
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
@@ -274,6 +370,24 @@ internal sealed class SvgCanvas : Control
                 Selection.SetAttributeValue("d", path.Serialize()); Edited?.Invoke(Selection); return;
             }
             if (Tool is "Path" or "Polygon" or "Polyline") { pending = [.. pending, ParentPoint(e.Location)]; Invalidate(); return; }
+            if (Tool == "Gradient")
+            {
+                if (ActiveGradient() is { } gradient)
+                {
+                    var hits = gradient.Handles().Select(h => (h.Name, Position: P(Mapping.Apply(h.Point))))
+                        .Where(h => Math.Abs(h.Position.X - e.X) <= 8 && Math.Abs(h.Position.Y - e.Y) <= 8).ToArray();
+                    var hit = hits.FirstOrDefault(h => h.Name == PreferredGradientHandle);
+                    if (hit.Name == null) hit = hits.FirstOrDefault();
+                    if (hit.Name != null)
+                    {
+                        gradientHandle = hit.Name;
+                        PreferredGradientHandle = hit.Name;
+                        GradientHandleChanged?.Invoke(hit.Name);
+                        dragging = true; Capture = true; return;
+                    }
+                }
+                SelectNode(Hit(e.Location)); return;
+            }
             if (Tool == "Nodes")
             {
                 if (Selection?.Name.LocalName != "path") { SelectNode(Hit(e.Location)); return; }
@@ -288,10 +402,22 @@ internal sealed class SvgCanvas : Control
             }
             if (Tool == "Select")
             {
-                var bounds = Selection != null && SvgEditing.IsShape(Selection) ? Bounds(Selection) : RectangleF.Empty;
+                var bounds = BatchBounds();
                 resizing = bounds.Width > 1 && bounds.Height > 1 && Math.Abs(bounds.Right - e.X) < 8 && Math.Abs(bounds.Bottom - e.Y) < 8;
-                if (!resizing) SelectNode(Hit(e.Location));
-                if (Selection == null) return;
+                if (!resizing)
+                {
+                    var hit = Hit(e.Location);
+                    var additive = (ModifierKeys & (Keys.Control | Keys.Shift)) != 0;
+                    if (hit == null) { if (!additive) SelectNode(null); marquee = true; }
+                    else if (additive)
+                    {
+                        var next = selectedShapes.ToList();
+                        if (!next.Remove(hit)) next.Add(hit);
+                        SetSelection(next); return;
+                    }
+                    else if (!selectedShapes.Contains(hit)) SelectNode(hit);
+                }
+                if (Selection == null && !marquee) return;
             }
             dragging = true; Capture = true; Invalidate();
         }
@@ -317,7 +443,19 @@ internal sealed class SvgCanvas : Control
         try
         {
             if (Math.Abs(e.X - mouseDown.X) + Math.Abs(e.Y - mouseDown.Y) < 2) return;
-            if (Tool == "Nodes" && Selection != null && activeHandle is { } handle)
+            if (Tool == "Select" && marquee)
+            {
+                mouseNow = e.Location;
+                var region = MarqueeBounds();
+                var hits = SvgEditing.Shapes(Document!.Root!).Where(Visible).Where(n => { var b = Bounds(n); return !b.IsEmpty && region.Contains(Rectangle.Ceiling(b)); });
+                SetSelection(selectedShapes.Concat(hits).ToArray());
+            }
+            else if (Tool == "Gradient" && Selection != null && gradientHandle != null)
+            {
+                var gradient = ActiveGradient() ?? throw new InvalidOperationException("Select an explicit local fill gradient.");
+                gradient.Move(gradientHandle, RootPoint(e.Location)); Edited?.Invoke(Selection);
+            }
+            else if (Tool == "Nodes" && Selection != null && activeHandle is { } handle)
             {
                 var path = SvgEditing.Geometry(Selection); path.MoveHandle(handle.Index, handle.Handle, LocalPoint(e.Location, Selection));
                 Selection.SetAttributeValue("d", path.Serialize()); Edited?.Invoke(Selection);
@@ -327,23 +465,23 @@ internal sealed class SvgCanvas : Control
                 SvgMatrix operation;
                 if (resizing)
                 {
-                    var b = Bounds(Selection);
+                    var b = BatchBounds();
                     var origin = Mapping.Inverse().Apply(new(b.Left, b.Top));
                     var old = Mapping.Inverse().Apply(new(b.Right, b.Bottom)); var target = RootPoint(e.Location);
                     var sx = Math.Max(.01, (target.X - origin.X) / (old.X - origin.X)); var sy = Math.Max(.01, (target.Y - origin.Y) / (old.Y - origin.Y));
                     operation = SvgMatrix.Translate(origin.X, origin.Y).Multiply(SvgMatrix.Scale(sx, sy)).Multiply(SvgMatrix.Translate(-origin.X, -origin.Y));
                 }
                 else { var delta = RootPoint(e.Location) - RootPoint(mouseDown); operation = SvgMatrix.Translate(delta.X, delta.Y); }
-                SvgEditing.TransformInRoot(Selection, operation); Edited?.Invoke(Selection);
+                SvgSelection.Transform(selectedShapes, operation); Edited?.Invoke(Selection);
             }
-            else if (Tool is not ("Select" or "Nodes"))
+            else if (Tool is not ("Select" or "Nodes" or "Gradient"))
             {
                 var parent = DrawingParent; var node = SvgEditing.Create(parent, Tool, ParentPoint(mouseDown), ParentPoint(e.Location));
                 parent.Add(node); Edited?.Invoke(node);
             }
         }
         catch (Exception ex) { Error?.Invoke(ex.Message); }
-        finally { dragPath = null; activeHandle = null; resizing = false; Invalidate(); }
+        finally { dragPath = null; activeHandle = null; resizing = false; gradientHandle = null; marquee = false; Invalidate(); }
     }
     public void FinishPoints()
     {

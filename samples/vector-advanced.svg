@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="192" viewBox="0 0 256 192">
+  <defs>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0" stop-color="#6366f1"/>
+      <stop offset="0.5" stop-color="#a5b4fc"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <radialGradient id="radial" cx="50%" cy="50%" r="50%" fx="35%" fy="30%">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#6366f1"/>
+    </radialGradient>
+  </defs>
+  <!-- Two adjacent plain shapes for Boolean operations. -->
+  <rect id="boolean-base" x="12" y="12" width="64" height="52" rx="8" fill="#6366f1"/>
+  <circle id="boolean-top" cx="69" cy="50" r="28" fill="#34d399"/>
+  <!-- Two explicit gradients for visual handle editing. -->
+  <rect id="linear-sample" x="132" y="12" width="48" height="65" rx="8" fill="url(#accent)"/>
+  <ellipse id="radial-sample" cx="217" cy="45" rx="25" ry="32" fill="url(#radial)"/>
+  <!-- Select the three lower shapes for alignment and equal spacing. -->
+  <rect id="arrange-first" x="12" y="113" width="28" height="28" fill="#818cf8"/>
+  <g transform="translate(60 125) rotate(18)">
+    <rect id="arrange-middle" width="42" height="20" fill="#6366f1"/>
+  </g>
+  <path id="arrange-last" d="M 168 110 C 210 90 240 170 210 175 L 170 175 Z" fill="#a5b4fc"/>
+</svg>

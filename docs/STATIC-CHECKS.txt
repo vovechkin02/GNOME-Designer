@@ -1,5 +1,6 @@
-GNOME-Designer 0.12.0 packaging checks
+GNOME-Designer 0.13.0 packaging checks
 
+PASS: SVG Boolean tests (6/6; five native Inkscape/librsvg tests and one input rejection test; includes four operation masks, transformed operands, curved paths, holes and empty intersections). Inkscape 1.4.
 PASS: independent native control tests (8/8; mocked registration and report gates, not actual Majoris libraries).
 PASS: native GTK3 accessibility and scaling tests (2/2).
 PASS: preview quality tests (5/5).
@@ -11,8 +12,7 @@ PASS: visual regression tests (2/2).
 PASS: native librsvg tests (2/2).
 PASS: VM integration tests (11 passed, one skipped: GLib GResource CLI tools unavailable).
 PASS: Python AST, JavaScript and shell syntax, XML and JSON parsing, solution and project references.
-PASS: Toolbar patch format parsed by git apply --numstat; not applied or compiled upstream.
-PASS: .NET 11 target retained, 0.12.0 version metadata; 84 C# test registrations (not executed).
-BLOCKED: actual ImageKit qualification probe (three cases failed at startup: PyGObject gi missing).
+PASS: .NET 11 target retained, 0.13.0 version metadata; 97 C# test registrations (13 new SVG cases, not executed).
+Manual native librsvg check: user-space percentage gradient coordinates are relative to viewBox dimensions, not its nonzero origin.
 NOT RUN: .NET 11 build, C# core harness, Windows smoke test, PyGObject GTK3/GTK4 renderer protocol, actual Majoris control rendering, native GNOME Shell and VM runtime.
 Reason: no .NET 11 SDK, Windows desktop, PyGObject, GTK4, Majoris native libraries or provisioned GNOME VM available in the packaging environment.

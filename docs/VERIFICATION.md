@@ -1,4 +1,4 @@
-# Verification checklist — 0.12.0
+# Verification checklist — 0.13.0
 
 ## Verified in source packaging environment
 
@@ -102,3 +102,12 @@ Record Windows build output, native test results, target toolkit versions and ob
 - Run the nine-case `tools/qualify_controls.py` suite with the real installed libraries, and separately with the actual Majoris light/dark CSS. Review every PNG and verify the report contains native property metadata, GTypes, positive allocations and correct scale. Do not infer native runtime qualification from mocked report tests.
 - In Windows configure each profile individually, open its fixture, inspect native origin and values, edit visual properties, undo/save and reopen. For Toolbar insert/reorder/reparent controls and inspect source XML. Confirm clearing native registration removes its toolbox entries and missing libraries report errors without substitutes.
 - Test normal, light/dark, RTL and high-DPI previews. ImageKit synthetic content should disappear when the opt-in sample mode is disabled on a normal document. Confirm idle Media does not attach a session or start playback.
+
+
+## Additional 0.13.0 acceptance
+
+- Install Inkscape and run `python3 tests/test_svg_boolean.py`. Verify six independent cases (input restrictions, four Boolean masks, transformed operands, curved results, holes, empty result). These do not test Windows transport. Run the 97-case .NET 11 core harness including thirteen new SVG cases.
+- Open `samples/vector-advanced.svg`. Ctrl/Shift-click to toggle, drag empty space to marquee select, and verify selection count/tree highlight. Move and resize multiple shapes, rotate and delete, undo each edit once. Verify alignment and distribution with the transformed lower group, and numeric geometry bounds including negative positions.
+- Select the two overlapping upper-left shapes and perform each Boolean operation, undoing between operations. Verify lower-object paint and unaffected XML, empty intersections, rejection of open paths and ID references, missing Inkscape diagnostics, and rejection of a result after modifying the source while a job runs.
+- Edit both existing gradients, including transformed or non-zero-viewBox geometry. Select overlapping handles from the dropdown; drag endpoints, center, radius, focus and stops. Add/remove stops, change stop color and opacity, and undo. Verify shared definitions update all referencing shapes, newly created gradients have unique IDs, and degenerate or inherited gradients fail safely. Native librsvg is authoritative for paint.
+- Verify gestures and property editing at 100% and 200% Windows DPI, canvas zoom levels and snap settings. Save and reopen the asset; confirm the source still contains vector geometry. The Windows build and these interactions remain unqualified in the packaging environment.

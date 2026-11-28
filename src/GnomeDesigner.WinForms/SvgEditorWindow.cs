@@ -8,6 +8,8 @@ internal sealed class SvgEditorWindow : Form
 {
     private readonly SourceDocument source;
     private readonly Func<string, int, int, Task<Bitmap>> render;
+    private readonly Func<string, string, Task<string>> combine;
+    private bool combining;
     private readonly SvgCanvas canvas = new() { Dock = DockStyle.Fill };
     private readonly TreeView tree = new() { Dock = DockStyle.Fill, HideSelection = false };
     private readonly PropertyGrid properties = new() { Dock = DockStyle.Fill, ToolbarVisible = false };
@@ -22,10 +24,11 @@ internal sealed class SvgEditorWindow : Form
     private bool rendering;
     private int revision;
 
-    public SvgEditorWindow(SourceDocument source, Func<string, int, int, Task<Bitmap>> render)
+    public SvgEditorWindow(SourceDocument source, Func<string, int, int, Task<Bitmap>> render, Func<string, string, Task<string>> combine)
     {
         this.source = source;
         this.render = render;
+        this.combine = combine;
         Text = "SVG Designer — " + Path.GetFileName(source.Path);
         Width = 1180; Height = 780; MinimumSize = new Size(850, 480); StartPosition = FormStartPosition.CenterParent;
         var bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top, CanOverflow = true };
@@ -41,9 +44,15 @@ internal sealed class SvgEditorWindow : Form
         }
         Button("Undo", source.Undo); Button("Redo", source.Redo); Button("Save", SaveSource);
         bar.Items.Add(new ToolStripSeparator());
-        tool.Items.AddRange(new object[] { "Select", "Nodes", "Rectangle", "Ellipse", "Circle", "Line", "Polygon", "Polyline", "Path", "Cubic", "Quadratic", "Arc", "Extend line", "Extend cubic", "Extend quadratic", "Extend arc" });
+        tool.Items.AddRange(new object[] { "Select", "Nodes", "Gradient", "Rectangle", "Ellipse", "Circle", "Line", "Polygon", "Polyline", "Path", "Cubic", "Quadratic", "Arc", "Extend line", "Extend cubic", "Extend quadratic", "Extend arc" });
         tool.SelectedIndex = 0; bar.Items.Add(new ToolStripControlHost(tool));
-        tool.SelectedIndexChanged += (_, _) => { canvas.CancelGesture(); canvas.Tool = tool.Text; canvas.Invalidate(); };
+        tool.SelectedIndexChanged += (_, _) =>
+        {
+            canvas.CancelGesture(); canvas.Tool = tool.Text;
+            if (canvas.Tool != "Select" && canvas.SelectedShapes.Count > 1) canvas.SelectSingle(selected);
+            else SelectElement(selected);
+            canvas.Invalidate();
+        };
         Button("Finish points", canvas.FinishPoints); Button("Cancel", canvas.CancelGesture);
         Button("To path", () => Edit(n => { SvgEditing.ConvertToPath(n); return n; }));
         Button("Split segment", () => PathEdit(p => p.Split(canvas.SelectedSegment)));
@@ -53,9 +62,31 @@ internal sealed class SvgEditorWindow : Form
         bar.Items.Add(new ToolStripSeparator());
         Button("Group", Group); Button("Ungroup", Ungroup);
         Button("Duplicate", () => Edit(SvgEditing.Duplicate));
-        Button("Delete", () => Edit(n => { var parent = n.Parent; n.Remove(); return parent!; }));
+        Button("Delete", DeleteSelection);
         Button("Raise", () => Reorder(true)); Button("Lower", () => Reorder(false));
         Button("Rotate 90°", Rotate);
+        var arrange = new ToolStripDropDownButton("Arrange");
+        bar.Items.Add(arrange);
+        foreach (var edge in new[] { "Left", "Center X", "Right", "Top", "Center Y", "Bottom" })
+            arrange.DropDownItems.Add("Align " + edge, null, (_, _) => Run(() => Batch(nodes => SvgSelection.Align(nodes, edge))));
+        arrange.DropDownItems.Add(new ToolStripSeparator());
+        arrange.DropDownItems.Add("Distribute horizontal centers", null, (_, _) => Run(() => Batch(n => SvgSelection.Distribute(n, true, false))));
+        arrange.DropDownItems.Add("Distribute vertical centers", null, (_, _) => Run(() => Batch(n => SvgSelection.Distribute(n, false, false))));
+        arrange.DropDownItems.Add("Equal horizontal gaps", null, (_, _) => Run(() => Batch(n => SvgSelection.Distribute(n, true, true))));
+        arrange.DropDownItems.Add("Equal vertical gaps", null, (_, _) => Run(() => Batch(n => SvgSelection.Distribute(n, false, true))));
+        arrange.DropDownItems.Add("Select all shapes", null, (_, _) => Run(() => { tool.SelectedItem = "Select"; if (xml?.Root != null) canvas.SetSelection(SvgEditing.Shapes(xml.Root)); }));
+        var boolean = new ToolStripDropDownButton("Boolean");
+        bar.Items.Add(boolean);
+        foreach (var (label, op) in new[] { ("Union", "union"), ("Subtract upper from lower", "difference"), ("Intersection", "intersection"), ("Exclusion / XOR", "exclusion") })
+            boolean.DropDownItems.Add(label, null, (_, _) => _ = BooleanAsync(op));
+        var gradients = new ToolStripDropDownButton("Gradient");
+        bar.Items.Add(gradients);
+        gradients.DropDownItems.Add("New linear fill", null, (_, _) => Run(() => CreateGradient(false)));
+        gradients.DropDownItems.Add("New radial fill", null, (_, _) => Run(() => CreateGradient(true)));
+        gradients.DropDownItems.Add("Edit fill handles", null, (_, _) => tool.SelectedItem = "Gradient");
+        gradients.DropDownItems.Add("Add stop after selected", null, (_, _) => Run(AddStop));
+        gradients.DropDownItems.Add("Remove selected stop", null, (_, _) => Run(RemoveStop));
+        gradients.DropDownItems.Add("Set selected stop color…", null, (_, _) => Run(SetStopColor));
         Button("Copy XML", CopyElement); Button("Paste XML", PasteElement);
         Button("Export PNG", () => _ = ExportAsync());
         var zoom = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 75 };
@@ -64,12 +95,22 @@ internal sealed class SvgEditorWindow : Form
         var snap = new ToolStripButton("Snap") { CheckOnClick = true }; bar.Items.Add(snap); snap.CheckedChanged += (_, _) => canvas.Snap = snap.Checked;
         var grid = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 48 };
         grid.Items.AddRange(new object[] { "1", "2", "4", "8", "16" }); grid.SelectedIndex = 0; bar.Items.Add(grid); grid.SelectedIndexChanged += (_, _) => canvas.GridStep = double.Parse(grid.Text, System.Globalization.CultureInfo.InvariantCulture);
-        tree.AfterSelect += (_, e) => { if (!syncing) { canvas.CancelGesture(); SelectElement(e.Node?.Tag as XElement); } };
+        tree.AfterSelect += (_, e) => { if (!syncing) { canvas.CancelGesture(); canvas.SelectSingle(e.Node?.Tag as XElement); } };
         canvas.SelectionChanged += SelectElement;
         canvas.Edited += node => Commit(node);
         canvas.SegmentChanged += index => { syncing = true; segments.SelectedIndex = index; syncing = false; ShowProperties(); };
+        canvas.GradientHandleChanged += handle =>
+        {
+            syncing = true; segments.SelectedItem = handle; syncing = false; ShowProperties();
+        };
         canvas.Error += message => status.Text = message;
-        segments.SelectedIndexChanged += (_, _) => { if (!syncing) { canvas.SelectedSegment = segments.SelectedIndex; canvas.Invalidate(); ShowProperties(); } };
+        segments.SelectedIndexChanged += (_, _) =>
+        {
+            if (syncing) return;
+            if (canvas.Tool == "Gradient") canvas.PreferredGradientHandle = segments.SelectedItem as string;
+            else canvas.SelectedSegment = segments.SelectedIndex;
+            canvas.Invalidate(); ShowProperties();
+        };
         debounce.Tick += (_, _) => { debounce.Stop(); _ = RenderAsync(); };
         source.Changed += SourceChanged;
         FormClosed += (_, _) => { source.Changed -= SourceChanged; debounce.Stop(); debounce.Dispose(); revision++; };
@@ -138,7 +179,22 @@ internal sealed class SvgEditorWindow : Form
         tree.SelectedNode = Nodes(tree.Nodes).FirstOrDefault(n => n.Tag == element);
         tree.SelectedNode?.EnsureVisible();
         segments.Items.Clear();
-        if (element?.Name.LocalName == "path")
+        foreach (var item in Nodes(tree.Nodes)) item.BackColor = canvas.SelectedShapes.Count > 1 && item.Tag is XElement shape && canvas.SelectedShapes.Contains(shape) ? Color.FromArgb(224, 224, 255) : tree.BackColor;
+        if (canvas.Tool == "Gradient" && element != null && SvgEditing.IsShape(element))
+        {
+            try
+            {
+                if (SvgGradient.Find(element) is { } gradient)
+                {
+                    foreach (var handle in gradient.Handles()) segments.Items.Add(handle.Name);
+                    var previous = segments.Items.IndexOf(canvas.PreferredGradientHandle ?? "");
+                    segments.SelectedIndex = previous >= 0 ? previous : 0;
+                    canvas.PreferredGradientHandle = segments.SelectedItem as string;
+                }
+            }
+            catch (FormatException e) { status.Text = e.Message; }
+        }
+        else if (element?.Name.LocalName == "path")
         {
             try
             {
@@ -155,6 +211,30 @@ internal sealed class SvgEditorWindow : Form
         if (selected == null) { properties.SelectedObject = null; return; }
         var node = selected;
         var model = new PropertyModel();
+        var batch = canvas.SelectedShapes.ToArray();
+        if (batch.Length > 0)
+        {
+            try
+            {
+                var b = SvgSelection.Bounds(batch);
+                foreach (var (field, value) in new[] { ("Left", b.Left), ("Top", b.Top), ("Width", b.Width), ("Height", b.Height) })
+                {
+                    model.Add(field, "Root geometry bounds", "Explicit path bounds, excluding stroke and effects.", () => SvgNumbers.Format(value), text =>
+                    {
+                        var values = SvgNumbers.List(text);
+                        if (values.Length != 1) throw new FormatException("Expected one number.");
+                        SvgSelection.SetBounds(batch, field, values[0]); Commit(node, true);
+                    });
+                }
+            }
+            catch (FormatException e) { status.Text = e.Message; }
+        }
+        if (batch.Length > 1)
+        {
+            model.Add("Selected shapes", "Selection", "Use Arrange or drag the selection.", () => batch.Length.ToString());
+            properties.SelectedObject = model;
+            return;
+        }
         var geometry = node.Name.LocalName switch
         {
             "svg" => new[] { "width", "height", "viewBox", "preserveAspectRatio" },
@@ -164,6 +244,9 @@ internal sealed class SvgEditorWindow : Form
             "line" => new[] { "x1", "y1", "x2", "y2" },
             "polygon" or "polyline" => new[] { "points" },
             "path" => new[] { "d" },
+            "linearGradient" => new[] { "x1", "y1", "x2", "y2", "gradientUnits", "gradientTransform", "spreadMethod" },
+            "radialGradient" => new[] { "cx", "cy", "r", "fx", "fy", "fr", "gradientUnits", "gradientTransform", "spreadMethod" },
+            "stop" => new[] { "offset", "stop-color", "stop-opacity" },
             _ => Array.Empty<string>()
         };
         void Add(string name, string category)
@@ -180,7 +263,32 @@ internal sealed class SvgEditorWindow : Form
         model.Add("Element", "Identity", "SVG element name", () => node.Name.LocalName);
         foreach (var name in geometry) Add(name, "Geometry");
         foreach (var name in new[] { "id", "class", "transform", "style", "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity", "display", "visibility", "clip-path", "mask", "filter" }) Add(name, "Appearance / identity");
-        if (node.Name.LocalName == "path" && canvas.SelectedSegment >= 0)
+        if (canvas.Tool == "Gradient" && SvgEditing.IsShape(node))
+        {
+            try
+            {
+                if (SvgGradient.Find(node) is { } gradient)
+                {
+                    model.Add("Gradient ID", "Fill gradient", "Editing changes every shape referencing this definition.", () => (string?)gradient.Definition.Attribute("id") ?? "");
+                    if (TryStop(gradient) is { } stop)
+                    {
+                        foreach (var attr in new[] { "offset", "stop-color", "stop-opacity" })
+                        {
+                            model.Add(attr, "Selected gradient stop", "SVG presentation attribute.", () => (string?)stop.Attribute(attr) ?? "", value =>
+                            {
+                                if (attr == "offset")
+                                {
+                                    var copy = new XElement(stop); copy.SetAttributeValue(attr, value); _ = SvgGradient.Offset(copy);
+                                }
+                                stop.SetAttributeValue(attr, value.Length == 0 ? null : value); Commit(node, true);
+                            });
+                        }
+                    }
+                }
+            }
+            catch (FormatException e) { status.Text = e.Message; }
+        }
+        if (canvas.Tool != "Gradient" && node.Name.LocalName == "path" && canvas.SelectedSegment >= 0)
         {
             try
             {
@@ -246,7 +354,84 @@ internal sealed class SvgEditorWindow : Form
     private void Edit(Func<XElement, XElement> action)
     {
         if (selected == null || selected == xml?.Root) throw new InvalidOperationException("Select a non-root SVG element.");
+        if (canvas.SelectedShapes.Count > 1) throw new InvalidOperationException("This command requires a single element. Use Arrange for batch edits.");
         Commit(action(selected));
+    }
+    private void Batch(Action<IReadOnlyList<XElement>> action)
+    {
+        var nodes = canvas.SelectedShapes.ToArray();
+        if (nodes.Length == 0 || selected == null) throw new InvalidOperationException("Select shapes first.");
+        action(nodes); Commit(selected);
+    }
+    private void DeleteSelection()
+    {
+        if (canvas.SelectedShapes.Count <= 1) { Edit(n => { var parent = n.Parent!; n.Remove(); return parent; }); return; }
+        var nodes = canvas.SelectedShapes.ToArray();
+        var parent = nodes[0].Parent!;
+        foreach (var node in nodes) node.Remove();
+        Commit(parent);
+    }
+    private async Task BooleanAsync(string operation)
+    {
+        if (combining) return;
+        try
+        {
+            var job = new SvgBoolean(canvas.SelectedShapes.ToArray(), operation);
+            var snapshot = source.Text;
+            var document = xml;
+            combining = true;
+            status.Text = "Combining filled geometry using Inkscape…";
+            var result = await combine(job.Input, job.Operation);
+            if (IsDisposed) return;
+            if (source.Text != snapshot || document != xml) throw new InvalidOperationException("The source changed while the Boolean job ran. Retry the operation.");
+            var node = job.Apply(result);
+            canvas.SelectSingle(node); Commit(node);
+        }
+        catch (Exception e) { if (!IsDisposed) status.Text = e.Message; }
+        finally { combining = false; }
+    }
+    private void CreateGradient(bool radial)
+    {
+        if (selected == null || canvas.SelectedShapes.Count != 1) throw new InvalidOperationException("Select one shape.");
+        SvgGradient.Create(selected, radial); Commit(selected); tool.SelectedItem = "Gradient";
+    }
+    private SvgGradient CurrentGradient()
+    {
+        if (selected == null || canvas.SelectedShapes.Count != 1) throw new InvalidOperationException("Select one shape.");
+        return SvgGradient.Find(selected) ?? throw new InvalidOperationException("Select a shape with an explicit local fill gradient.");
+    }
+    private XElement? TryStop(SvgGradient gradient)
+    {
+        var handle = canvas.PreferredGradientHandle;
+        return handle != null && handle.StartsWith("Stop ") && int.TryParse(handle[5..], out var index) ? gradient.Stops.ElementAtOrDefault(index) : null;
+    }
+    private void AddStop()
+    {
+        var gradient = CurrentGradient();
+        var stops = gradient.Stops;
+        var previous = TryStop(gradient) ?? stops.FirstOrDefault();
+        var index = Array.IndexOf(stops, previous);
+        var offset = previous == null ? 0 : SvgGradient.Offset(previous);
+        var next = index + 1 < stops.Length ? SvgGradient.Offset(stops[index + 1]) : 1;
+        var stop = new XElement(gradient.Definition.Name.Namespace + "stop", new XAttribute("offset", SvgNumbers.Format((offset + Math.Max(offset, next)) / 2)), new XAttribute("stop-color", (string?)previous?.Attribute("stop-color") ?? "#6366f1"));
+        if (previous != null) previous.AddAfterSelf(stop); else gradient.Definition.Add(stop);
+        canvas.PreferredGradientHandle = "Stop " + (index + 1); Commit(selected!); tool.SelectedItem = "Gradient";
+    }
+    private void RemoveStop()
+    {
+        var gradient = CurrentGradient();
+        if (gradient.Stops.Length <= 2) throw new InvalidOperationException("Keep at least two stops in the gradient.");
+        var stop = TryStop(gradient) ?? throw new InvalidOperationException("Select a stop from the handle list.");
+        stop.Remove(); canvas.PreferredGradientHandle = "Start"; Commit(selected!);
+    }
+    private void SetStopColor()
+    {
+        var gradient = CurrentGradient();
+        var stop = TryStop(gradient) ?? throw new InvalidOperationException("Select a stop from the handle list.");
+        using var picker = new ColorDialog { FullOpen = true };
+        try { picker.Color = ColorTranslator.FromHtml((string?)stop.Attribute("stop-color") ?? "#000000"); } catch (Exception) { }
+        if (picker.ShowDialog(this) != DialogResult.OK) return;
+        stop.SetAttributeValue("stop-color", $"#{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}"); Commit(selected!);
     }
     private void PathEdit(Action<SvgPath> action) => Edit(n =>
     {
@@ -268,12 +453,10 @@ internal sealed class SvgEditorWindow : Form
         if (n.Name.LocalName != "g" || n.Attributes().Any()) throw new InvalidOperationException("Only attribute-free groups can be ungrouped without changing styles or references.");
         var parent = n.Parent!; var children = n.Nodes().ToArray(); foreach (var child in children) { child.Remove(); n.AddBeforeSelf(child); } n.Remove(); return children.OfType<XElement>().FirstOrDefault() ?? parent;
     });
-    private void Rotate() => Edit(n =>
+    private void Rotate() => Batch(nodes =>
     {
-        if (!SvgEditing.IsShape(n)) throw new InvalidOperationException("Select a shape.");
-        var p = SvgEditing.Geometry(n); if (p.Segments.Count == 0) return n;
-        var center = canvas.SelectionCenter(n);
-        SvgEditing.TransformInRoot(n, SvgMatrix.Translate(center.X, center.Y).Multiply(SvgMatrix.Rotate(90)).Multiply(SvgMatrix.Translate(-center.X, -center.Y))); return n;
+        var center = SvgSelection.Bounds(nodes).Center;
+        SvgSelection.Transform(nodes, SvgMatrix.Translate(center.X, center.Y).Multiply(SvgMatrix.Rotate(90)).Multiply(SvgMatrix.Translate(-center.X, -center.Y)));
     });
     private void SaveSource()
     {
@@ -283,7 +466,7 @@ internal sealed class SvgEditorWindow : Form
     }
     private void CopyElement()
     {
-        if (selected == null || selected == xml?.Root) throw new InvalidOperationException("Select an element.");
+        if (selected == null || selected == xml?.Root || canvas.SelectedShapes.Count > 1) throw new InvalidOperationException("Select a single element to copy.");
         Clipboard.SetText(selected.ToString(SaveOptions.DisableFormatting));
     }
     private void PasteElement()
@@ -320,7 +503,7 @@ internal sealed class SvgEditorWindow : Form
                 case Keys.Control | Keys.Y: Run(source.Redo); return true;
                 case Keys.Control | Keys.C: Run(CopyElement); return true;
                 case Keys.Control | Keys.V: Run(PasteElement); return true;
-                case Keys.Delete: Run(() => Edit(n => { var parent = n.Parent!; n.Remove(); return parent; })); return true;
+                case Keys.Delete: Run(DeleteSelection); return true;
             }
         }
         return base.ProcessCmdKey(ref msg, keyData);
@@ -341,7 +524,7 @@ internal sealed class SvgEditorWindow : Form
             var w = Math.Max(1, (int)Math.Round(viewport.PixelWidth * scale)); var h = Math.Max(1, (int)Math.Round(viewport.PixelHeight * scale));
             var result = await render(source.Text, w, h);
             if (IsDisposed || requested != revision) result.Dispose();
-            else { canvas.SetImage(result); status.Text = "Native librsvg preview · middle-drag pans · Enter finishes a point path"; }
+            else { canvas.SetImage(result); status.Text = "Native librsvg preview · Ctrl-click toggles shapes · drag empty canvas to select · gradient edits affect shared definitions"; }
         }
         catch (Exception e) { if (!IsDisposed && requested == revision) { canvas.SetImage(null); status.Text = "Native preview: " + e.Message + " (vector editing remains available)"; } }
         finally { rendering = false; if (!IsDisposed && requested != revision) { debounce.Stop(); debounce.Start(); } }
