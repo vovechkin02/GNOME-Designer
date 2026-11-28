@@ -98,22 +98,6 @@ internal sealed partial class DesignerWindow
         RefreshDocument();
     }
 
-    private SourceDocument[] ActiveSheets() => styles.Concat(open.Where(d => Path.GetExtension(d.Path).Equals(".css", StringComparison.OrdinalIgnoreCase)).Select(d => d.Path)).Distinct().Select(path => open.FirstOrDefault(d => d.Path == path) ?? SourceDocument.Open(path)).ToArray();
-
-    private void InspectStyles()
-    {
-        if (galleryType != null || ui?.FindKey(selection ?? "") is not { } node) return;
-        var geometry = frame?.Widgets.FirstOrDefault(w => w.Key == selection);
-        var name = geometry?.CssName;
-        if (string.IsNullOrWhiteSpace(name)) name = Ask("CSS node name", UiDocument.EffectiveType(node).Replace("Gtk", "").ToLowerInvariant());
-        if (string.IsNullOrWhiteSpace(name)) return;
-        var ancestry = geometry?.Ancestry ?? [new CssNode(name, UiDocument.Get(node, "name") ?? "", UiDocument.Classes(node).ToArray(), [])];
-        var rows = CssInspection.Find(ActiveSheets(), ancestry);
-        var text = string.Join(Environment.NewLine, rows.Select(r => $"{r.Property}: {r.Value}  [{r.Selector}; specificity {r.Specificity}{(r.Inherited ? "; potentially inherited" : "")}{(r.Context.Length > 0 ? "; conditional: " + r.Context : "")}]\r\n  {r.Path}"));
-        var native = geometry?.ComputedStyle == null ? "" : string.Join(Environment.NewLine, geometry.ComputedStyle.Select(p => $"{p.Key}: {p.Value}"));
-        ShowText("Native values and stylesheet candidates (not the complete GTK cascade)", $"NATIVE VALUES\r\nForeground: {geometry?.Foreground}\r\nFont: {geometry?.Font}\r\n{native}\r\n\r\nSOURCE CANDIDATES\r\n{text}");
-    }
-
     private async Task InspectNativeCssAsync()
     {
         if (renderer == null || rendering || frame == null || selection == null || galleryType != null) return;

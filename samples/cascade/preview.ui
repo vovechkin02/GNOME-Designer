@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkWindow" id="window">
+    <property name="title">Cascade preview</property>
+    <child>
+      <object class="GtkBox" id="group">
+        <property name="orientation">vertical</property>
+        <style><class name="cascade-group"/></style>
+        <child><object class="GtkLabel" id="label"><property name="label">Sibling label</property></object></child>
+        <child><object class="GtkButton" id="target"><property name="name">cascade-target</property><property name="label">Inspect this button</property></object></child>
+      </object>
+    </child>
+  </object>
+</interface>

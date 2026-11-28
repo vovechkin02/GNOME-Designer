@@ -23,14 +23,50 @@ public sealed class Stylesheet
         }
     }
 
+    /// <summary>Returns top-level import statements at their original source offsets.</summary>
+    public IReadOnlyList<(int Offset, string Statement)> TopLevelImports
+    {
+        get
+        {
+            var result = new List<(int, string)>();
+            var text = source.Text;
+            var start = 0;
+            var parentheses = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (Skip(text, ref i)) continue;
+                if (text[i] == '(') parentheses++;
+                if (text[i] == ')') parentheses--;
+                if (parentheses != 0) continue;
+                if (text[i] == '{')
+                {
+                    i = FindClose(text, i, text.Length);
+                    if (i < 0) throw new FormatException("Unclosed CSS rule.");
+                    start = i + 1;
+                }
+                else if (text[i] == ';')
+                {
+                    var statement = Regex.Replace(text[start..i], @"^\s*(?:/\*[\s\S]*?\*/\s*)*", "").Trim();
+                    if (Regex.IsMatch(statement, @"^@import\s")) result.Add((start, statement));
+                    start = i + 1;
+                }
+            }
+            return result;
+        }
+    }
+
     private void Scan(int start, int end, List<StyleRule> result, string[] context)
     {
         var text = source.Text;
         var segment = start;
+        var parentheses = 0;
         for (var i = start; i < end; i++)
         {
             if (Skip(text, ref i))
                 continue;
+            if (text[i] == '(') parentheses++;
+            if (text[i] == ')') parentheses--;
+            if (parentheses != 0) continue;
             if (text[i] == ';')
                 segment = i + 1;
             if (text[i] != '{')

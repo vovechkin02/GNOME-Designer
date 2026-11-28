@@ -1,4 +1,4 @@
-# GNOME-Designer 0.9.0
+# GNOME-Designer 0.10.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,17 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.9.0
+## New in 0.10.0
+
+- **Cascade inspector:** loaded-provider priority and registration order, tuple specificity, declaration order, direct/inherited/overridden/uncertain rows, source location and import ancestry.
+- **Provider controls:** reorder loaded GTK stylesheets and assign preview-only priority (1–1000); variant selection is respected. No source files are changed by provider configuration.
+- **Source inspection:** relative imports, grouped/descendant/child/sibling selectors, structural pseudo-classes against widget metadata, basic box shorthands, exact source navigation and conflict-checked declaration editing.
+- **Native evidence:** GTK3 computed longhand source sections with CSS tracking enabled; GTK4 and GTK3 native metrics and diagnostic node dumps are presented separately from the modeled cascade.
+- **Qualification:** four native GTK3 ABI tests, four independent CSS staging tests, ten additional core regression cases.
+
+See [CSS cascade and provenance](docs/CSS-CASCADE.md) for the workflow and limits.
+
+## Previously in 0.9.0
 
 - **Grid placement:** interactive logical cell/spanning editor, occupied-cell display, collision checks, signed coordinates, row/column insertion and removal with span adjustment and one-step undo. Drop onto a grid or Alt-drag an existing grid child to choose its exact cell.
 - **Fixed layouts:** drop using native preview-relative coordinates, Alt-drag to move, and numeric X/Y editing for GTK3 Fixed/Layout and GTK4 Fixed. GTK4 writes native GskTransform translations; complex transforms remain untouched.

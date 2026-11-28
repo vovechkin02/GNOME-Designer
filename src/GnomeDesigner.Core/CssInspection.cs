@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace GnomeDesigner.Core;
 
 public sealed record StyleCandidate(string Path, string Selector, string Property, string Value, int Specificity, int Order, string Context = "", bool Inherited = false);
-public sealed record CssNode(string Name, string Id, string[] Classes, string[] States);
+public sealed record CssNode(string Name, string Id, string[] Classes, string[] States, int Position = 0, int SiblingCount = 0, CssNode[]? PreviousSiblings = null, bool ExtendedStates = false);
 
 /// <summary>Matches supported selectors against the native widget ancestry, not the private CSS node tree.</summary>
 public static class CssInspection

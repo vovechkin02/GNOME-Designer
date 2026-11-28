@@ -15,6 +15,7 @@ public sealed class WorkspaceSettings
     public DockLayout? Docking { get; set; }
     public Dictionary<string, string> DockLocations { get; set; } = new();
     public bool FilterPreviewByTokenVariant { get; set; }
+    public Dictionary<string, int> PreviewProviderPriorities { get; set; } = new(ThemeTokenGraph.PathComparer);
     public Dictionary<string, ThemeVariant> TokenVariants { get; set; } = new(ThemeTokenGraph.PathComparer);
     public Dictionary<string, int[]> Floating { get; set; } = new();
 
@@ -24,6 +25,7 @@ public sealed class WorkspaceSettings
     {
         if (!File.Exists(PathName)) return new();
         var settings = JsonSerializer.Deserialize<WorkspaceSettings>(File.ReadAllText(PathName)) ?? new();
+        settings.PreviewProviderPriorities = new(settings.PreviewProviderPriorities.Where(p => p.Value is >= 1 and <= 1000).ToDictionary(p => p.Key, p => p.Value), ThemeTokenGraph.PathComparer);
         settings.TokenVariants = new(settings.TokenVariants, ThemeTokenGraph.PathComparer);
         return settings;
     }

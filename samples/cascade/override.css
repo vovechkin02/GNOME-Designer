@@ -1,0 +1,2 @@
+/* A later provider at equal priority wins even with lower specificity. */
+button { color: #059669; padding-left: 16px; }

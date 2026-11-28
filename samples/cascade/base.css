@@ -1,0 +1,6 @@
+/* Entry provider; imports are part of this provider. */
+@import "shared.css";
+box.cascade-group { color: #444444; font-size: 14px; }
+button#cascade-target { color: #6366f1; padding: 4px 8px; }
+button#cascade-target:hover { color: #5558db; }
+label + button:nth-child(2) { border-width: 2px; }

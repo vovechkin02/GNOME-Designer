@@ -19,11 +19,11 @@ internal sealed partial class DesignerWindow
         return group == ThemeVariant.Shared || group == (dark ? ThemeVariant.Dark : ThemeVariant.Light);
     }
 
-    private object[] PreviewThemeSheets(bool dark)
+    private CssProviderSource[] PreviewThemeSheets(bool dark)
     {
         var paths = styles.Where(path => !IsShellStylesheet(path)).Concat(current != null && !IsShellStylesheet(current.Path) && Path.GetExtension(current.Path).Equals(".css", StringComparison.OrdinalIgnoreCase) ? new[] { current.Path } : []);
         return paths.Distinct(ThemeTokenGraph.PathComparer).Where(path => PreviewVariantIncludes(path, dark))
-            .Select(path => (object)new { path = Path.IsPathRooted(path) ? path : "", text = open.FirstOrDefault(d => ThemeTokenGraph.PathComparer.Equals(d.Path, path))?.Text ?? File.ReadAllText(path) }).ToArray();
+            .Select(path => new CssProviderSource(Path.IsPathRooted(path) ? path : "", open.FirstOrDefault(d => ThemeTokenGraph.PathComparer.Equals(d.Path, path))?.Text ?? File.ReadAllText(path), settings.PreviewProviderPriorities.GetValueOrDefault(path, 800), path)).ToArray();
     }
 
     /// <summary>Indexes the repository, loaded styles and unsaved documents without writing source files.</summary>

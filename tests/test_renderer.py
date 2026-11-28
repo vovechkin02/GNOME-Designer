@@ -36,6 +36,17 @@ class RendererTest(unittest.TestCase):
             self.assertIn('padding-top', button_bounds['computedStyle'])
             dump = request({'method': 'inspect-css', 'key': 'n1', 'recursive': True})
             self.assertIn('button', dump['text'])
+            self.assertEqual(dump['gtkVersion'], toolkit)
+            self.assertEqual(dump['ancestry'][0]['name'], 'button')
+            self.assertIn('color', dump['computed'])
+            self.assertIn('provenance', dump)
+            if toolkit == 3:
+                self.assertTrue(any(item['property'] == 'color' and item['staged'] for item in dump['provenance']))
+            result = request({'method': 'render', 'xml': xml, 'width': 320, 'height': 240,
+                              'styles': [{'path': '', 'sourcePath': 'first.css', 'priority': 950, 'text': 'button {color: #ff0000;}'},
+                                         {'path': '', 'sourcePath': 'second.css', 'priority': 900, 'text': 'button {color: #0000ff;}'}]})
+            button_bounds = next(w for w in result['widgets'] if w['key'] == 'n1')
+            self.assertIn(button_bounds['foreground'].replace(' ', ''), ('rgb(255,0,0)', 'rgba(255,0,0,1)'))
             request({'method': 'input', 'kind': 'click', 'x': 100, 'y': 100})
             layout = (ROOT / 'samples' / f'layout-gtk{toolkit}.ui').read_text()
             result = request({'method': 'render', 'xml': layout, 'width': 640, 'height': 480})

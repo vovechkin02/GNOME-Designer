@@ -12,11 +12,15 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import gi
+from css_staging import stage_css
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--gtk', choices=['3', '4'], default='4')
 args = parser.parse_args()
 GTK4 = args.gtk == '4'
+if not GTK4:
+    # Retain GtkCssSection data for the disposable GTK3 design worker.
+    os.environ.setdefault('GTK_CSS_DEBUG', '1')
 gi.require_version('Gtk', '4.0' if GTK4 else '3.0')
 gi.require_version('GdkX11', '4.0' if GTK4 else '3.0')
 from gi.repository import Gtk, Gdk, GdkX11, GObject, GLib, Gio
@@ -35,6 +39,7 @@ class Renderer:
         self.window = None
         self.builder = None
         self.providers = []
+        self.css_source_paths = {}
         self.resources = []
         self.parent_keys = {}
         self.adapters = {}
@@ -149,6 +154,7 @@ class Renderer:
             else:
                 Gtk.StyleContext.remove_provider_for_screen(Gdk.Screen.get_default(), provider)
         self.providers.clear()
+        self.css_source_paths.clear()
 
     def apply_css(self, request):
         settings = Gtk.Settings.get_default()
@@ -156,9 +162,23 @@ class Renderer:
         if GTK4:
             Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK if request.get('dark') else Adw.ColorScheme.FORCE_LIGHT)
         for index, entry in enumerate(request.get('styles', [])):
+            priority = entry.get('priority', Gtk.STYLE_PROVIDER_PRIORITY_USER)
+            if not isinstance(priority, int) or priority < 1 or priority > 1000:
+                raise ValueError('Invalid preview CSS provider priority.')
             provider = Gtk.CssProvider()
-            def on_error(_provider, section, error, path=entry.get('path', '')):
-                self.warnings.append(f"CSS {path}: {error.message}")
+            def on_error(_provider, section, error, path=entry.get('sourcePath') or entry.get('path', '')):
+                location = path
+                try:
+                    if section is not None:
+                        file = section.get_file()
+                        if file is not None:
+                            native_path = file.get_path()
+                            location = self.css_source_paths.get(native_path) or native_path or file.get_uri()
+                        line = section.get_start_location().lines if GTK4 else section.get_start_line()
+                        location += f':{line + 1}'
+                except (AttributeError, TypeError, RuntimeError):
+                    pass
+                self.warnings.append(f"CSS {location}: {error.message}")
             provider.connect('parsing-error', on_error)
             # Preserve relative imports by staging a temporary CSS file next to source
             # only when reading a saved file; unsaved sources use rewritten absolute URLs.
@@ -166,28 +186,18 @@ class Renderer:
             source_path = entry.get('path', '')
             if source_path:
                 folder = Path(self.linux_path(source_path)).parent
-                def absolute(match):
-                    value = match.group(2)
-                    if re.match(r'^(?:[a-zA-Z][\w+.-]*:|/|#)', value):
-                        return match.group(0)
-                    return 'url("' + (folder / value).resolve().as_uri() + '")'
-                css = re.sub(r'url\(\s*([\'"]?)([^\)\'"\n]+)\1\s*\)', absolute, css)
-                def import_path(match):
-                    value = match.group(2)
-                    if re.match(r'^(?:[a-zA-Z][\w+.-]*:|/)', value):
-                        return match.group(0)
-                    return '@import url("' + (folder / value).resolve().as_uri() + '")'
-                css = re.sub(r'@import\s+([\'"])([^\'"\n]+)\1', import_path, css)
+                css = stage_css(css, folder)
             target = Path(self.workdir.name) / f'style-{index}.css'
             target.write_text(css, encoding='utf-8')
+            self.css_source_paths[str(target)] = entry.get('sourcePath') or source_path or f'Unsaved provider {index + 1}'
             try:
                 provider.load_from_path(str(target))
             except GLib.Error as error:
                 self.warnings.append(str(error))
             if GTK4:
-                Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+                Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, priority)
             else:
-                Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+                Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, priority)
             self.providers.append(provider)
 
     @staticmethod
@@ -377,16 +387,37 @@ class Renderer:
         states = [pseudo for flag, pseudo in [('PRELIGHT', 'hover'), ('ACTIVE', 'active'),
                   ('FOCUSED', 'focus'), ('INSENSITIVE', 'disabled'), ('CHECKED', 'checked'),
                   ('SELECTED', 'selected'), ('BACKDROP', 'backdrop'), ('LINK', 'link'),
-                  ('VISITED', 'visited'), ('INCONSISTENT', 'indeterminate')]
+                  ('VISITED', 'visited'), ('INCONSISTENT', 'indeterminate'),
+                  ('FOCUS_VISIBLE', 'focus-visible'), ('FOCUS_WITHIN', 'focus-within'),
+                  ('DIR_LTR', 'dir(ltr)'), ('DIR_RTL', 'dir(rtl)')]
                   if flags & getattr(Gtk.StateFlags, flag, 0)]
-        return {'name': name, 'id': widget.get_name(), 'classes': classes, 'states': states}
+        return {'name': name, 'id': widget.get_name(), 'classes': classes, 'states': states, 'extendedStates': hasattr(Gtk.StateFlags, 'FOCUS_VISIBLE') and hasattr(Gtk.StateFlags, 'FOCUS_WITHIN')}
 
     @classmethod
-    def css_ancestry(cls, widget):
+    def css_ancestry(cls, widget, siblings=False):
         result = []
         while widget is not None:
-            result.append(cls.css_node(widget))
-            widget = widget.get_parent()
+            node = cls.css_node(widget)
+            parent = widget.get_parent()
+            if siblings:
+                # Widget siblings approximate CSS node order; GTK may introduce internal nodes.
+                children = []
+                if GTK4 and parent is not None:
+                    child = parent.get_first_child()
+                    while child is not None:
+                        children.append(child)
+                        child = child.get_next_sibling()
+                elif parent is not None and isinstance(parent, Gtk.Container):
+                    children = list(parent.get_children())
+                elif parent is None:
+                    children = [widget]
+                if widget in children and len(children) <= 512:
+                    position = children.index(widget)
+                    node.update(position=position + 1, siblingCount=len(children),
+                                previousSiblings=[dict(cls.css_node(c), position=i + 1, siblingCount=len(children))
+                                                  for i, c in enumerate(children[:position])])
+            result.append(node)
+            widget = parent
         return result
 
     @staticmethod
@@ -459,7 +490,38 @@ class Renderer:
         flags = Gtk.StyleContextPrintFlags.SHOW_STYLE
         if request.get('recursive', True):
             flags |= Gtk.StyleContextPrintFlags.RECURSE
-        return {'text': context.to_string(flags)}
+        provenance = []
+        if not GTK4:
+            # GTK3 publicly exposes the section of a computed longhand. GTK4 does not.
+            properties = ['color', 'background-color', 'background-image', 'opacity', 'font-family',
+                          'font-size', 'font-weight', 'font-style', 'min-width', 'min-height',
+                          'outline-color', 'outline-width', 'box-shadow', 'text-shadow']
+            properties += [f'{name}-{side}' for name in ('margin', 'padding')
+                           for side in ('top', 'right', 'bottom', 'left')]
+            properties += [f'border-{side}-{name}' for side in ('top', 'right', 'bottom', 'left')
+                           for name in ('color', 'style', 'width')]
+            for name in properties:
+                try:
+                    section = context.get_section(name)
+                    if section is None:
+                        continue
+                    file = section.get_file()
+                    path = file.get_path() if file is not None else None
+                    uri = file.get_uri() if file is not None else ''
+                    mapped = self.css_source_paths.get(path)
+                    provenance.append({'property': name, 'path': mapped or path or uri,
+                                       'line': section.get_start_line() + 1,
+                                       'column': section.get_start_position() + 1,
+                                       'staged': mapped is not None})
+                except (AttributeError, TypeError, RuntimeError):
+                    continue
+        computed = self.computed_style(widget)
+        computed['color'] = (context.get_color() if GTK4 else context.get_color(widget.get_state_flags())).to_string()
+        description = widget.get_pango_context().get_font_description()
+        computed['font (Pango context)'] = description.to_string() if description else ''
+        return {'text': context.to_string(flags), 'provenance': provenance,
+                'ancestry': self.css_ancestry(widget, siblings=True),
+                'computed': computed, 'gtkVersion': 4 if GTK4 else 3}
 
     def input(self, request):
         if not self.window:
