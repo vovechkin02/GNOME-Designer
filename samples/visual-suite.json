@@ -1,0 +1,7 @@
+{
+  "cases": [
+    {"name": "gallery-light", "toolkit": 4, "ui": "widget-gallery.ui", "styles": ["majoris-example.css"], "width": 800, "height": 600, "fuzzPercent": 2, "maxChangedPercent": 0.1},
+    {"name": "gallery-dark", "toolkit": 4, "ui": "widget-gallery.ui", "styles": ["majoris-example.css"], "dark": true, "width": 800, "height": 600, "fuzzPercent": 2, "maxChangedPercent": 0.1},
+    {"name": "gallery-rtl", "toolkit": 4, "ui": "widget-gallery.ui", "styles": ["majoris-example.css"], "rtl": true, "width": 800, "height": 600, "fuzzPercent": 2, "maxChangedPercent": 0.1}
+  ]
+}

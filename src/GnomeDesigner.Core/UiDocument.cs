@@ -157,8 +157,13 @@ public sealed class UiDocument
         {
             var rowName = IsGtk3 ? "top-attach" : "row";
             var colName = IsGtk3 ? "left-attach" : "column";
-            var row = children.Select(c => (IsGtk3 ? c.Element("packing") : c.Element("object")?.Element("layout"))?.Elements("property").FirstOrDefault(p => (string?)p.Attribute("name") == rowName)?.Value)
-                .Select(v => int.TryParse(v, out var number) ? number : -1).DefaultIfEmpty(-1).Max() + 1;
+            var spanName = IsGtk3 ? "height" : "row-span";
+            var row = children.Select(c => IsGtk3 ? c.Element("packing") : c.Element("object")?.Element("layout"))
+                .Select(layout =>
+                {
+                    int Read(string name, int fallback) => int.TryParse((string?)layout?.Elements("property").FirstOrDefault(p => (string?)p.Attribute("name") == name), out var number) ? number : fallback;
+                    return checked(Read(rowName, 0) + Math.Max(1, Read(spanName, 1)));
+                }).DefaultIfEmpty(0).Max();
             var layout = new XElement(IsGtk3 ? "packing" : "layout", new XElement("property", new XAttribute("name", colName), 0), new XElement("property", new XAttribute("name", rowName), row));
             if (IsGtk3)
                 wrapper.Add(layout);
@@ -238,13 +243,25 @@ public sealed class UiDocument
         return KeyOf(copy);
     }
 
-    public void SetLayout(XElement node, string name, string value)
+    public IReadOnlyList<LayoutField> LayoutFields(XElement node)
     {
         var parent = ParentOf(node);
-        if (parent == null || EffectiveType(parent) != "GtkGrid")
-            throw new InvalidOperationException("Grid layout properties require a GtkGrid parent.");
-        if (!int.TryParse(value, out var number) || number < 0 || (name is "row-span" or "column-span" or "width" or "height") && number < 1)
-            throw new ArgumentException("Expected a valid nonnegative grid coordinate or positive span.");
+        if (parent == null || node.Parent?.Name != "child") return [];
+        var type = EffectiveType(parent);
+        if (type == "GtkOverlay" && (string?)node.Parent.Attribute("type") != "overlay") return [];
+        return ContainerLayout.Fields(IsGtk3, type);
+    }
+
+    public string GetLayout(XElement node, LayoutField field)
+    {
+        var layout = IsGtk3 ? node.Parent?.Element("packing") : node.Element("layout");
+        return layout?.Elements("property").FirstOrDefault(p => (string?)p.Attribute("name") == field.Name)?.Value ?? field.Default;
+    }
+
+    public void SetLayout(XElement node, string name, string value)
+    {
+        var field = LayoutFields(node).FirstOrDefault(f => f.Name == name) ?? throw new ArgumentException("Unsupported container child property.");
+        ContainerLayout.Validate(field, value);
         var host = IsGtk3 ? node.Parent! : node;
         var layoutName = IsGtk3 ? "packing" : "layout";
         var layout = host.Element(layoutName);
@@ -253,12 +270,40 @@ public sealed class UiDocument
             layout = new XElement(layoutName);
             host.Add(layout);
         }
-        var property = layout.Elements("property").FirstOrDefault(p => (string?)p.Attribute("name") == name);
-        if (property == null)
-            layout.Add(new XElement("property", new XAttribute("name", name), value));
-        else
-            property.Value = value;
+        SetValue(layout, name, value);
         Commit();
+    }
+
+    /// <summary>Applies multiple visual properties as a single undoable operation.</summary>
+    public void SetProperties(XElement node, IReadOnlyDictionary<string, string> values)
+    {
+        var copy = new XElement(node);
+        foreach (var (name, value) in values)
+            SetValue(copy, name, value);
+        foreach (var (name, value) in values)
+            SetValue(node, name, value);
+        Commit();
+    }
+
+    /// <summary>Removes an ordinary GtkBox wrapper without losing its child widgets.</summary>
+    public string Unwrap(XElement node)
+    {
+        var parent = ParentOf(node);
+        var wrapper = node.Parent;
+        if (EffectiveType(node) != "GtkBox" || parent == null || EffectiveType(parent) != "GtkBox" || wrapper?.Name != "child" || wrapper.HasAttributes || wrapper.Elements().Any(e => e != node) || wrapper.Nodes().OfType<XComment>().Any() || node.Nodes().OfType<XComment>().Any())
+            throw new InvalidOperationException("Unwrap requires an ordinary GtkBox child of another GtkBox.");
+        var children = node.Elements("child").ToArray();
+        if (children.Length == 0 || children.Any(c => c.HasAttributes || c.Elements().Count() != 1 || c.Element("object") == null) || node.Elements().Any(e => e.Name != "child" && !(e.Name == "property" && (string?)e.Attribute("name") == "orientation" && !e.HasElements && e.Attributes().All(a => a.Name == "name"))))
+            throw new InvalidOperationException("The box has special properties, signals or child packing; unwrapping could lose data.");
+        var first = children[0].Element("object")!;
+        foreach (var child in children)
+        {
+            child.Remove();
+            wrapper.AddBeforeSelf(child);
+        }
+        wrapper.Remove();
+        Commit();
+        return KeyOf(first);
     }
 
     public string Reparent(XElement node, XElement parent)

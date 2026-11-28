@@ -1,4 +1,4 @@
-# GNOME-Designer 0.2.0
+# GNOME-Designer 0.3.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,15 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.2.0
+## New in 0.3.0
+
+- **Workspace:** drag panel group headers onto other headers to swap dock slots; float/redock and persist placement. Workspace > Reset dock layout restores the defaults.
+- **Layout:** GTK3 Box, Fixed, Paned, Stack and Overlay child properties; GTK4 Grid and Overlay layout fields; grid insertion respects spans; single-step resize and safe unwrap.
+- **CSS:** native widget ancestry, descendant/child selector candidates, possible inherited declarations and conditional rule context; computed box metrics; native GTK CSS node/style diagnostic dump.
+- **Native controls:** load an explicit manifest of installed, trusted GI widget types into the native renderer. Actual custom widget drawing and properties are available when the libraries expose compatible GTypes through GI. Substitutions remain a separate option.
+- **Visual QA:** manifest-driven native screenshot runs, explicit baseline updates, threshold comparisons, PNG differences and JSON reports. Launch from Visual QA or run `tools/visual_suite.py` in Debian. See [preview setup](docs/PREVIEW.md).
+
+## Previously in 0.2.0
 
 - **Workspace:** float/redock panel groups, persist workspace/settings, split source and preview.
 - **Edit:** Ctrl-click native preview widgets for common property batch edits; wrap consecutive GtkBox siblings; drag into box insertion positions. Additional container slots.
@@ -23,4 +31,4 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 
 ## Scope and verification
 
-The tool does not implement application logic, event handler generation, production service execution or permanent host theme installation. Actual custom rendering, exhaustive computed CSS, arbitrary drag docking, full GNOME Shell canvas and live GDM/VM transport remain incomplete. See [feature inventory](docs/FEATURES.md), [preview setup](docs/PREVIEW.md) and [verification checklist](docs/VERIFICATION.md). Windows/WSL compilation and native execution were not available in the packaging environment.
+The tool does not implement application logic, event handler generation, production service execution or permanent host theme installation. Native loading is implemented for compatible trusted GI libraries; real Majoris custom library qualification, authoritative cascade/source provenance, arbitrary tab docking/auto-hide, full GNOME Shell canvas, live GDM/VM transport and full vector editing remain incomplete. See [feature inventory](docs/FEATURES.md), [preview setup](docs/PREVIEW.md) and [verification checklist](docs/VERIFICATION.md). Windows/WSL compilation and native execution were not available in the packaging environment.

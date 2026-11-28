@@ -12,6 +12,7 @@ public sealed class WorkspaceSettings
     public int Scheme { get; set; }
     public string Width { get; set; } = "800";
     public string Height { get; set; } = "600";
+    public Dictionary<string, string> DockLocations { get; set; } = new();
     public Dictionary<string, int[]> Floating { get; set; } = new();
 
     public static string PathName => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GNOME-Designer", "workspace.json");

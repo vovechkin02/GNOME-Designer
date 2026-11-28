@@ -7,7 +7,7 @@ internal static class Program
 {
     private static int Main()
     {
-        var tests = new Action[] { XmlRoundTrip, UndoRedo, TemplatePreservation, GridLayout, MoveAndDuplicate, CssEdits, CssErrors, DesignValidation, ConflictDetection, BatchAndWrap, StyleCandidates, DesignCorrection, Gallery, Svg };
+        var tests = new Action[] { XmlRoundTrip, UndoRedo, TemplatePreservation, GridLayout, MoveAndDuplicate, CssEdits, CssErrors, DesignValidation, ConflictDetection, BatchAndWrap, StyleCandidates, DesignCorrection, Gallery, Svg, ContainerPacking, AtomicLayout, GridSpans, SelectorAncestry, NativeManifest };
         var failed = 0;
         foreach (var test in tests)
         {
@@ -154,6 +154,55 @@ internal static class Program
     {
         Require(SvgDocument.Parse("<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"8\"/></svg>").Root != null, "SVG parse failed.");
         try { SvgDocument.Parse("<!DOCTYPE svg><svg/>"); throw new Exception("DTD accepted."); } catch (System.Xml.XmlException) { }
+    }
+
+    private static void ContainerPacking()
+    {
+        var source = new SourceDocument("legacy.ui", "<interface><requires lib=\"gtk+\" version=\"3.24\"/><object class=\"GtkFixed\" id=\"fixed\"><child><object class=\"GtkButton\" id=\"button\"/></child></object></interface>");
+        var ui = new UiDocument(source);
+        ui.SetLayout(ui.Objects[1], "x", "-20");
+        Require(source.Text.Contains("<packing>"), "GTK3 packing missing.");
+        Require(ui.GetLayout(ui.Objects[1], ui.LayoutFields(ui.Objects[1])[0]) == "-20", "Fixed coordinate not retained.");
+        var original = source.Text;
+        try { ui.SetLayout(ui.Objects[1], "column", "2"); throw new Exception("Unsupported property accepted."); } catch (ArgumentException) { }
+        Require(source.Text == original, "Invalid edit changed source.");
+    }
+
+    private static void AtomicLayout()
+    {
+        var source = Sample(); var ui = new UiDocument(source); var original = source.Text;
+        ui.SetProperties(ui.Objects[1], new Dictionary<string, string> { ["width-request"] = "80", ["height-request"] = "32" });
+        source.Undo(); Require(source.Text == original, "Resize must be one undo step.");
+        ui = new UiDocument(source);
+        var key = ui.Wrap(["n1", "n2"], "vertical");
+        var wrapped = source.Text;
+        ui.Unwrap(ui.FindKey(key)!);
+        Require(ui.Objects.Count == 3 && source.Text.Contains("on_clicked"), "Unwrap lost widgets or signals.");
+        source.Undo(); Require(source.Text == wrapped, "Unwrap undo failed.");
+    }
+
+    private static void GridSpans()
+    {
+        var source = new SourceDocument("grid.ui", "<interface><object class=\"GtkGrid\"><child><object class=\"GtkButton\"><layout><property name=\"row\">2</property><property name=\"row-span\">3</property></layout></object></child></object></interface>");
+        var ui = new UiDocument(source);
+        var key = ui.Add("GtkLabel", ui.Objects[0]);
+        Require(ui.GetLayout(ui.FindKey(key)!, ui.LayoutFields(ui.FindKey(key)!)[1]) == "5", "Insertion overlaps a spanning grid child.");
+    }
+
+    private static void SelectorAncestry()
+    {
+        var sheet = new SourceDocument("theme.css", "window .group > button.primary:hover {color: red;} window > button {color: blue;} .group {font-size: 14px; padding: 4px;} @media (prefers-color-scheme: dark) {button {color: white;}} @keyframes pulse {from {color: black;}}");
+        CssNode[] nodes = [new("button", "", ["primary"], ["hover"]), new("box", "", ["group"], []), new("window", "", [], [])];
+        var rows = CssInspection.Find([sheet], nodes);
+        Require(rows.Any(r => r.Value == "red" && !r.Inherited), "Descendant / child selector failed.");
+        Require(!rows.Any(r => r.Value == "blue" || r.Property == "padding" || r.Value == "black"), "Incorrect direct or inherited match.");
+        Require(rows.Any(r => r.Property == "font-size" && r.Inherited) && rows.Any(r => r.Value == "white" && r.Context.StartsWith("@media")), "Inheritance or conditional context missing.");
+    }
+
+    private static void NativeManifest()
+    {
+        NativeControl.Validate([new("Example", "1.0", ["Widget"], 4)]);
+        try { NativeControl.Validate([new("Example", "1.0", [], 4)]); throw new Exception("Empty classes accepted."); } catch (FormatException) { }
     }
 
     private static void ConflictDetection()

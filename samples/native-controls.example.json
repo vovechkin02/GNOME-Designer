@@ -1,0 +1,8 @@
+[
+  {
+    "namespace": "Example",
+    "version": "1.0",
+    "classes": ["Widget"],
+    "toolkit": 4
+  }
+]

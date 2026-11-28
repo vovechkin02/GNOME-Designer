@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace GnomeDesigner.Core;
 
 public sealed record Declaration(string Name, string Value, int ValueStart, int ValueLength);
-public sealed record StyleRule(string Selector, int Start, int Close, IReadOnlyList<Declaration> Declarations);
+public sealed record StyleRule(string Selector, int Start, int Close, IReadOnlyList<Declaration> Declarations, string[]? Context = null);
 public sealed record ColorToken(string Name, string Value, int Start, int Length);
 
 /// <summary>Locates editable GTK CSS declarations without rewriting surrounding source.</summary>
@@ -18,12 +18,12 @@ public sealed class Stylesheet
         {
             var result = new List<StyleRule>();
             var text = source.Text;
-            Scan(0, text.Length, result);
+            Scan(0, text.Length, result, []);
             return result;
         }
     }
 
-    private void Scan(int start, int end, List<StyleRule> result)
+    private void Scan(int start, int end, List<StyleRule> result, string[] context)
     {
         var text = source.Text;
         var segment = start;
@@ -40,9 +40,9 @@ public sealed class Stylesheet
                 throw new FormatException("Unclosed CSS rule.");
             var selector = Regex.Replace(text[segment..i], @"/\*[\s\S]*?\*/", "").Trim();
             if (selector.StartsWith('@'))
-                Scan(i + 1, close, result);
+                Scan(i + 1, close, result, [..context, selector]);
             else if (selector.Length > 0)
-                result.Add(new StyleRule(selector, segment, close, ReadDeclarations(i + 1, close)));
+                result.Add(new StyleRule(selector, segment, close, ReadDeclarations(i + 1, close), context));
             i = close;
             segment = i + 1;
         }

@@ -41,6 +41,8 @@ internal sealed partial class DesignerWindow : Form
     private bool galleryMatrix;
     private readonly List<string> resourceFiles = [];
     private readonly Dictionary<string, string> adapters = new();
+    private NativeControl[] nativeControls = [];
+    private int nativeControlRevision;
     private readonly Dictionary<string, WidgetType> catalog = new(StringComparer.Ordinal);
     private readonly string[] fallback = ["GtkWindow", "GtkBox", "GtkGrid", "GtkOverlay", "GtkScrolledWindow", "GtkButton", "GtkToggleButton", "GtkLabel", "GtkEntry", "GtkSearchEntry", "GtkSwitch", "GtkCheckButton", "GtkScale", "GtkProgressBar", "GtkListBox", "GtkGridView", "GtkColumnView", "GtkImage", "GtkPicture", "GtkHeaderBar", "AdwApplicationWindow", "AdwHeaderBar", "AdwActionRow", "AdwPreferencesGroup", "AdwPreferencesPage", "AdwClamp"];
     private RendererClient? renderer;
@@ -116,7 +118,7 @@ internal sealed partial class DesignerWindow : Form
         WireEvents();
         distribution.Text = settings.Distribution; toolkit.SelectedIndex = Math.Clamp(settings.Toolkit, 0, 1); scheme.SelectedIndex = Math.Clamp(settings.Scheme, 0, 1);
         previewWidth.Text = settings.Width; previewHeight.Text = settings.Height;
-        Shown += (_, _) => { foreach (var (name, distance) in settings.Splitters) if (splits.TryGetValue(name, out var split)) TrySplitter(split, distance); foreach (var (name, bounds) in settings.Floating) if (panels.Names.Contains(name)) panels.Toggle(name, bounds); };
+        Shown += (_, _) => { panels.RestoreLocations(settings.DockLocations); foreach (var (name, distance) in settings.Splitters) if (splits.TryGetValue(name, out var split)) TrySplitter(split, distance); foreach (var (name, bounds) in settings.Floating) if (panels.Names.Contains(name)) panels.Toggle(name, bounds); };
         FillToolbox();
         FormClosing += OnClosing;
     }
@@ -147,13 +149,13 @@ internal sealed partial class DesignerWindow : Form
             return item;
         }
         Group("File", Item("New UI", NewUi, Keys.Control | Keys.N), Item("New CSS", NewCss), Item("Open file", OpenFile, Keys.Control | Keys.O), Item("Open repository", OpenFolder), Item("Save", () => Save(false), Keys.Control | Keys.S), Item("Save As", () => Save(true)), Item("Save all", SaveAll), Item("Close document", CloseDocument), Item("Exit", Close));
-        Group("Edit", Item("Undo", () => current?.Undo(), Keys.Control | Keys.Z), Item("Redo", () => current?.Redo(), Keys.Control | Keys.Y), Item("Duplicate widget", Duplicate), Item("Delete widget", Delete), Item("Move up", () => Move(-1)), Item("Move down", () => Move(1)), Item("Copy widget XML", CopyWidget), Item("Paste widget XML", PasteWidget), Item("Reparent widget", ReparentWidget), Item("Add CSS class / rule", AddClassRule), Item("Wrap selection in horizontal box", () => WrapSelection("horizontal")), Item("Wrap selection in vertical box", () => WrapSelection("vertical")));
+        Group("Edit", Item("Undo", () => current?.Undo(), Keys.Control | Keys.Z), Item("Redo", () => current?.Redo(), Keys.Control | Keys.Y), Item("Duplicate widget", Duplicate), Item("Delete widget", Delete), Item("Move up", () => Move(-1)), Item("Move down", () => Move(1)), Item("Copy widget XML", CopyWidget), Item("Paste widget XML", PasteWidget), Item("Reparent widget", ReparentWidget), Item("Add CSS class / rule", AddClassRule), Item("Wrap selection in horizontal box", () => WrapSelection("horizontal")), Item("Wrap selection in vertical box", () => WrapSelection("vertical")), Item("Unwrap selected box", UnwrapSelection));
         Group("View", Item("Refresh preview", ScheduleRender, Keys.F5), Item("Control gallery", OpenGallery), Item("Preview toolbox control", PreviewControl), Item("Control state matrix", ShowGalleryMatrix), Item("Select preview state", ChooseGalleryState), Item("Toggle RTL preview", () => { rightToLeftPreview = !rightToLeftPreview; ScheduleRender(); }), Item("Zoom in", () => Zoom(.25f)), Item("Zoom out", () => Zoom(-.25f)), Item("Reset zoom", () => { canvas.Zoom = 1; canvas.Invalidate(); }));
-        Group("Theme", Item("Load preview stylesheet", LoadStyles), Item("Clear preview styles", () => { styles.Clear(); ScheduleRender(); }), Item("Add CSS rule", AddRule), Item("Add CSS declaration", AddDeclaration), Item("Edit selected color", EditColor), Item("Design system settings", EditDesignRules), Item("Validate open documents", ValidateAll), Item("Validate repository", ValidateProject), Item("Correct current spacing / radius / duration", CorrectDesign), Item("Inspect selected widget style candidates", InspectStyles), Item("Find selected token usages", FindTokenUses), Item("Compile SCSS preview", () => _ = CompileScssAsync()));
+        Group("Theme", Item("Load preview stylesheet", LoadStyles), Item("Clear preview styles", () => { styles.Clear(); ScheduleRender(); }), Item("Add CSS rule", AddRule), Item("Add CSS declaration", AddDeclaration), Item("Edit selected color", EditColor), Item("Design system settings", EditDesignRules), Item("Validate open documents", ValidateAll), Item("Validate repository", ValidateProject), Item("Correct current spacing / radius / duration", CorrectDesign), Item("Inspect selected widget style candidates", InspectStyles), Item("Inspect native CSS node tree", () => _ = InspectNativeCssAsync()), Item("Find selected token usages", FindTokenUses), Item("Compile SCSS preview", () => _ = CompileScssAsync()));
         Group("Tools", Item("Connect GTK renderer", () => _ = ConnectAsync()), Item("Launch nested Shell preview", LaunchShellPreview), Item("Inspect nested Shell actors", InspectShellActors), Item("Open VM / GDM reference capture", OpenReferenceCapture), Item("Shell / GDM preview guidance", ShellHelp));
-        Group("Workspace", Item("Float project / toolbox", () => panels.Toggle("Project / Toolbox")), Item("Float outline / styles", () => panels.Toggle("Outline / Styles")), Item("Float properties", () => panels.Toggle("Properties")), Item("Float diagnostics", () => panels.Toggle("Diagnostics")), Item("Restore docked panels", panels.RestoreDocked), Item("Split source and preview", ToggleSplitView));
-        Group("Visual QA", Item("Compare GTK3 / GTK4 or light / dark", () => _ = ComparePreviewAsync()), Item("Save preview baseline", SaveBaseline), Item("Compare against baseline", CompareBaseline), Item("Accessibility audit", AuditAccessibility));
-        Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Edit SVG geometry / colors", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
+        Group("Workspace", Item("Float project / toolbox", () => panels.Toggle("Project / Toolbox")), Item("Float outline / styles", () => panels.Toggle("Outline / Styles")), Item("Float properties", () => panels.Toggle("Properties")), Item("Float diagnostics", () => panels.Toggle("Diagnostics")), Item("Restore docked panels", panels.RestoreDocked), Item("Reset dock layout", panels.Reset), Item("Split source and preview", ToggleSplitView));
+        Group("Visual QA", Item("Compare GTK3 / GTK4 or light / dark", () => _ = ComparePreviewAsync()), Item("Save preview baseline", SaveBaseline), Item("Compare against baseline", CompareBaseline), Item("Accessibility audit", AuditAccessibility), Item("Run visual regression suite", () => _ = RunVisualSuiteAsync(false)), Item("Update visual suite baselines", () => _ = RunVisualSuiteAsync(true)));
+        Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Load trusted native controls", LoadNativeControls), Item("Clear native controls", ClearNativeControls), Item("Edit SVG geometry / colors", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
         Group("Help", Item("About", () => MessageBox.Show(this, "GNOME-Designer\nVisual GTK and GNOME theme editing\n.NET 11 / WinForms", Text)));
         return menu;
     }
@@ -195,7 +197,7 @@ internal sealed partial class DesignerWindow : Form
         outline.DragDrop += (_, e) => Safe(() => { if (e.Data?.GetData(DataFormats.Text) is string type) Insert(type, outline.GetNodeAt(outline.PointToClient(new Point(e.X, e.Y)))?.Tag as string); });
         canvas.WidgetSelected += key => { if (galleryType != null) return; if (key != null && (ModifierKeys & Keys.Control) != 0) ToggleSelection(key); else SelectWidget(key); };
         canvas.WidgetDropped += (type, key, position) => Safe(() => { if (galleryType == null) Insert(type, key, position); });
-        canvas.ResizeRequested += (key, w, h) => Safe(() => { if (galleryType == null && ui?.FindKey(key) is { } node) { ui.Set(node, "width-request", w.ToString()); ui = new UiDocument(current!); ui.Set(ui.FindKey(key)!, "height-request", h.ToString()); } });
+        canvas.ResizeRequested += (key, w, h) => Safe(() => { if (galleryType == null && ui?.FindKey(key) is { } node) { ui.SetProperties(node, new Dictionary<string, string> { ["width-request"] = w.ToString(), ["height-request"] = h.ToString() }); } });
         canvas.InputRequested += request => _ = ForwardInputAsync(request);
         rules.SelectedIndexChanged += (_, _) => { if (!synchronizing) { tokens.ClearSelected(); selectedRule = rules.SelectedIndex; ShowRule(); } };
         tokens.SelectedIndexChanged += (_, _) => { if (!synchronizing && tokens.SelectedIndex >= 0) ShowToken(); };
@@ -402,7 +404,7 @@ internal sealed partial class DesignerWindow : Form
         catch (Exception error) { Log(error.Message); e.Cancel = true; return; }
         settings.Splitters = splits.ToDictionary(p => p.Key, p => p.Value.SplitterDistance);
         settings.Distribution = distribution.Text; settings.Toolkit = toolkit.SelectedIndex; settings.Scheme = scheme.SelectedIndex;
-        settings.Width = previewWidth.Text; settings.Height = previewHeight.Text; settings.Floating = panels.Snapshot();
+        settings.Width = previewWidth.Text; settings.Height = previewHeight.Text; settings.Floating = panels.Snapshot(); settings.DockLocations = panels.SnapshotLocations();
         try { settings.Save(); } catch (Exception error) { Log(error.Message); }
         panels.RestoreDocked();
         debounce.Stop();
@@ -447,7 +449,7 @@ internal sealed partial class DesignerWindow : Form
         model.Add("CSS classes", "Styles", "Space-separated style classes", () => string.Join(" ", UiDocument.Classes(node)), value => ui.SetClasses(node, value));
         var listed = new HashSet<string>();
         var kind = UiDocument.EffectiveType(node);
-        if (catalog.TryGetValue(adapters.GetValueOrDefault(kind, kind), out var metadata))
+        if (catalog.TryGetValue(catalog.ContainsKey(kind) ? kind : adapters.GetValueOrDefault(kind, kind), out var metadata))
             foreach (var p in metadata.Properties)
             {
                 var scalar = p.Type is "gboolean" or "gchararray" or "gint" or "guint" or "gdouble" or "gfloat" or "glong" or "gulong" or "gint64" or "guint64" || p.Choices.Length > 0;
@@ -468,12 +470,8 @@ internal sealed partial class DesignerWindow : Form
         }
         foreach (var name in new[] { "width-request", "height-request", "margin-start", "margin-end", "margin-top", "margin-bottom", "halign", "valign", "hexpand", "vexpand", "visible", "sensitive" })
             if (listed.Add(name)) model.Add(name, Category(name), "Common widget property; verify against the target toolkit", () => UiDocument.Get(node, name) ?? "", value => ui.Set(node, name, value), name is "halign" or "valign" ? ["fill", "start", "end", "center", "baseline"] : name is "visible" or "sensitive" or "hexpand" or "vexpand" ? ["true", "false"] : null);
-        if (UiDocument.ParentOf(node) is { } parent && UiDocument.EffectiveType(parent) == "GtkGrid")
-        {
-            var layout = ui.IsGtk3 ? node.Parent?.Element("packing") : node.Element("layout");
-            foreach (var name in ui.IsGtk3 ? new[] { "left-attach", "top-attach", "width", "height" } : new[] { "column", "row", "column-span", "row-span" })
-                model.Add("Grid " + name, "Container layout", "Grid child coordinates or span", () => (string?)layout?.Elements("property").FirstOrDefault(p => (string?)p.Attribute("name") == name) ?? (name is "width" or "height" or "column-span" or "row-span" ? "1" : "0"), value => ui.SetLayout(node, name, value));
-        }
+        foreach (var field in ui.LayoutFields(node))
+            model.Add("Child " + field.Name, "Container layout", "Container-specific child property", () => ui.GetLayout(node, field), value => ui.SetLayout(node, field.Name, value), field.Choices, field.Default);
         if (frame?.Widgets.FirstOrDefault(w => w.Key == selection) is { } geometry)
         {
             model.Add("Allocated width", "Computed", "Native allocated size", () => geometry.Width.ToString("0.##"));
@@ -482,6 +480,8 @@ internal sealed partial class DesignerWindow : Form
             model.Add("Foreground", "Computed", "Native style context foreground", () => geometry.Foreground);
             model.Add("Font", "Computed", "Native Pango font description", () => geometry.Font);
             model.Add("State", "Computed", "Native widget state flags", () => geometry.State);
+            foreach (var entry in geometry.ComputedStyle ?? new Dictionary<string, string>())
+                model.Add("CSS " + entry.Key, "Computed", "Native GtkStyleContext value", () => entry.Value);
         }
         properties.SelectedObject = model;
     }
@@ -666,7 +666,7 @@ internal sealed partial class DesignerWindow : Form
     }
     private async Task<RendererClient> GetRendererAsync()
     {
-        var identity = distribution.Text.Trim() + ":" + toolkit.SelectedIndex;
+        var identity = distribution.Text.Trim() + ":" + toolkit.SelectedIndex + ":" + nativeControlRevision;
         if (renderer != null && rendererIdentity == identity) return renderer;
         if (renderer != null) await renderer.DisposeAsync();
         renderer = new RendererClient(distribution.Text.Trim(), toolkit.SelectedIndex == 1 ? 3 : 4);
@@ -683,7 +683,7 @@ internal sealed partial class DesignerWindow : Form
         {
             status.Text = "Connecting to WSL...";
             var client = await GetRendererAsync();
-            var types = await client.RequestAsync<WidgetType[]>(new { method = "catalog" });
+            var types = await client.RequestAsync<WidgetType[]>(new { method = "catalog", nativeControls });
             catalog.Clear();
             foreach (var type in types) catalog[type.Name] = type;
             FillToolbox();
@@ -705,7 +705,7 @@ internal sealed partial class DesignerWindow : Form
             var client = await GetRendererAsync();
             if (catalog.Count == 0)
             {
-                var types = await client.RequestAsync<WidgetType[]>(new { method = "catalog" });
+                var types = await client.RequestAsync<WidgetType[]>(new { method = "catalog", nativeControls });
                 foreach (var type in types) catalog[type.Name] = type;
                 FillToolbox();
             }
@@ -721,7 +721,7 @@ internal sealed partial class DesignerWindow : Form
                 return;
             }
             status.Text = "Rendering native GTK...";
-            var result = await client.RequestAsync<RenderFrame>(new { method = "render", xml, rootKey = galleryType == null && previewDoc == current ? RootKey(selection) : null, styles = activeStyles, resources = resourceFiles.ToArray(), adapters, state = galleryState, matrix = galleryMatrix, gallery = galleryType != null, rtl = rightToLeftPreview, dark = scheme.SelectedIndex == 1, width = int.TryParse(previewWidth.Text, out var w) ? w : 800, height = int.TryParse(previewHeight.Text, out var h) ? h : 600 });
+            var result = await client.RequestAsync<RenderFrame>(new { method = "render", xml, rootKey = galleryType == null && previewDoc == current ? RootKey(selection) : null, styles = activeStyles, resources = resourceFiles.ToArray(), adapters, nativeControls, state = galleryState, matrix = galleryMatrix, gallery = galleryType != null, rtl = rightToLeftPreview, dark = scheme.SelectedIndex == 1, width = int.TryParse(previewWidth.Text, out var w) ? w : 800, height = int.TryParse(previewHeight.Text, out var h) ? h : 600 });
             if (version != revision || IsDisposed) return;
             ApplyFrame(result);
         }

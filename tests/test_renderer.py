@@ -22,7 +22,7 @@ class RendererTest(unittest.TestCase):
                 self.assertNotIn('error', result)
                 return result['result']
 
-            catalog = request({'method': 'catalog'})
+            catalog = request({'method': 'catalog', 'nativeControls': [{'namespace': 'Gtk', 'version': f'{toolkit}.0', 'classes': ['Button'], 'toolkit': toolkit}]})
             button = next(item for item in catalog if item['name'] == 'GtkButton')
             self.assertTrue(any(p['name'] == 'label' for p in button['properties']))
             xml = '<interface><object class="GtkWindow" id="window"><child><object class="GtkButton" id="button"><property name="label">Preview</property><signal name="clicked" handler="not_a_real_handler"/></object></child></object></interface>'
@@ -30,7 +30,12 @@ class RendererTest(unittest.TestCase):
                               'styles': [{'path': '', 'text': 'button {color: #6366f1;}'}]})
             self.assertTrue(base64.b64decode(result['png']).startswith(b'\x89PNG'))
             self.assertTrue(any(widget['key'] == 'n1' for widget in result['widgets']))
-            self.assertEqual(next(w for w in result['widgets'] if w['key'] == 'n1')['parentKey'], 'n0')
+            button_bounds = next(w for w in result['widgets'] if w['key'] == 'n1')
+            self.assertEqual(button_bounds['parentKey'], 'n0')
+            self.assertEqual(button_bounds['ancestry'][0]['name'], 'button')
+            self.assertIn('padding-top', button_bounds['computedStyle'])
+            dump = request({'method': 'inspect-css', 'key': 'n1', 'recursive': True})
+            self.assertIn('button', dump['text'])
             request({'method': 'input', 'kind': 'click', 'x': 100, 'y': 100})
             adapted = '<interface><object class="ExampleCustomButton" id="sample"><property name="label">Adapter</property><property name="custom-value">42</property></object></interface>'
             result = request({'method': 'render', 'xml': adapted, 'gallery': True, 'state': 'disabled', 'rtl': True,

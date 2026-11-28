@@ -44,6 +44,8 @@ class Renderer:
         self.height = 600
         self.workdir = tempfile.TemporaryDirectory(prefix='gnome-designer-')
         self.types = self.discover_types()
+        self.native_types = set()
+        self.native_configuration = None
 
     def discover_types(self):
         types = {}
@@ -57,6 +59,36 @@ class Renderer:
                 except (TypeError, AttributeError, RuntimeError):
                     continue
         return types
+
+    def configure_native_types(self, configuration):
+        """Register explicitly trusted introspected widget types once per worker."""
+        if self.native_configuration is not None:
+            if configuration != self.native_configuration:
+                raise ValueError('Native control configuration changed; restart the preview worker.')
+            return
+        import importlib
+        registered = {}
+        for entry in configuration:
+            if int(entry.get('toolkit', 4)) != int(args.gtk):
+                continue
+            namespace, version = entry['namespace'], entry['version']
+            if not re.fullmatch(r'[A-Za-z][A-Za-z0-9]*', namespace):
+                raise ValueError('Invalid GI namespace.')
+            gi.require_version(namespace, version)
+            module = importlib.import_module('gi.repository.' + namespace)
+            for name in entry['classes']:
+                if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', name):
+                    raise ValueError('Invalid GI class name.')
+                cls = getattr(module, name)
+                if not issubclass(cls, Gtk.Widget) or GObject.type_test_flags(cls.__gtype__, GObject.TypeFlags.ABSTRACT):
+                    raise ValueError(f'{namespace}.{name} is not a concrete GTK widget.')
+                gtype = cls.__gtype__.name
+                if gtype in self.types and self.types[gtype] != cls:
+                    raise ValueError(f'Duplicate GType {gtype}.')
+                registered[gtype] = cls
+        self.types.update(registered)
+        self.native_types.update(registered)
+        self.native_configuration = configuration
 
     @staticmethod
     def scalar(value):
@@ -233,6 +265,7 @@ class Renderer:
         self.width = max(100, min(1800, int(request.get('width', 800))))
         self.height = max(100, min(980, int(request.get('height', 600))))
         self.adapters = request.get('adapters', {})
+        self.configure_native_types(request.get('nativeControls', self.native_configuration or []))
         for path in request.get('resources', []):
             resource = Gio.Resource.load(self.linux_path(path))
             Gio.resources_register(resource)
@@ -330,6 +363,52 @@ class Renderer:
             return GdkX11.X11Surface.get_xid(self.window.get_surface())
         return GdkX11.X11Window.get_xid(self.window.get_window())
 
+    @staticmethod
+    def css_node(widget):
+        context = widget.get_style_context()
+        if GTK4:
+            name = widget.get_css_name()
+            classes = list(widget.get_css_classes())
+        else:
+            path = context.get_path()
+            name = path.iter_get_object_name(path.length() - 1) or ''
+            classes = list(context.list_classes())
+        flags = widget.get_state_flags()
+        states = [pseudo for flag, pseudo in [('PRELIGHT', 'hover'), ('ACTIVE', 'active'),
+                  ('FOCUSED', 'focus'), ('INSENSITIVE', 'disabled'), ('CHECKED', 'checked'),
+                  ('SELECTED', 'selected'), ('BACKDROP', 'backdrop'), ('LINK', 'link'),
+                  ('VISITED', 'visited'), ('INCONSISTENT', 'indeterminate')]
+                  if flags & getattr(Gtk.StateFlags, flag, 0)]
+        return {'name': name, 'id': widget.get_name(), 'classes': classes, 'states': states}
+
+    @classmethod
+    def css_ancestry(cls, widget):
+        result = []
+        while widget is not None:
+            result.append(cls.css_node(widget))
+            widget = widget.get_parent()
+        return result
+
+    @staticmethod
+    def computed_style(widget):
+        context = widget.get_style_context()
+        flags = widget.get_state_flags()
+        result = {}
+        for name in ('margin', 'padding', 'border'):
+            try:
+                method = getattr(context, 'get_' + name)
+                box = method() if GTK4 else method(flags)
+                for side in ('top', 'right', 'bottom', 'left'):
+                    result[f'{name}-{side}'] = str(getattr(box, side)) + 'px'
+            except (AttributeError, TypeError, RuntimeError):
+                continue
+        if not GTK4:
+            try:
+                result['background-color'] = context.get_background_color(flags).to_string()
+            except (AttributeError, TypeError, RuntimeError):
+                pass
+        return result
+
     def capture(self):
         if not self.window:
             raise ValueError('Render a widget first.')
@@ -365,10 +444,22 @@ class Renderer:
                 color = context.get_color() if GTK4 else context.get_color(widget.get_state_flags())
                 description = widget.get_pango_context().get_font_description()
                 state = str(widget.get_state_flags())
-                bounds.append({'key': key, 'type': widget.__gtype__.name, 'x': x, 'y': y, 'width': w, 'height': h, 'classes': classes, 'foreground': color.to_string(), 'font': description.to_string() if description else '', 'state': state, 'cssName': widget.get_css_name() if GTK4 else '', 'parentKey': self.parent_keys.get(key), 'orientation': self.scalar(widget.get_orientation()) if hasattr(widget, 'get_orientation') else ''})
+                bounds.append({'key': key, 'type': widget.__gtype__.name, 'x': x, 'y': y, 'width': w, 'height': h, 'classes': classes, 'foreground': color.to_string(), 'font': description.to_string() if description else '', 'state': state, 'cssName': self.css_node(widget)['name'], 'ancestry': self.css_ancestry(widget), 'computedStyle': self.computed_style(widget), 'parentKey': self.parent_keys.get(key), 'orientation': self.scalar(widget.get_orientation()) if hasattr(widget, 'get_orientation') else ''})
             except (TypeError, AttributeError, RuntimeError):
                 continue
         return {'png': base64.b64encode(png).decode(), 'width': width, 'height': height, 'widgets': bounds, 'warnings': self.warnings}
+
+    def inspect_css(self, request):
+        """Return GTK's own diagnostic node tree with style values, without parsing its unstable format."""
+        identifier = self.objects.get(request.get('key'))
+        widget = self.builder.get_object(identifier) if identifier and self.builder else None
+        if not isinstance(widget, Gtk.Widget):
+            raise ValueError('Select a rendered widget first.')
+        context = widget.get_style_context()
+        flags = Gtk.StyleContextPrintFlags.SHOW_STYLE
+        if request.get('recursive', True):
+            flags |= Gtk.StyleContextPrintFlags.RECURSE
+        return {'text': context.to_string(flags)}
 
     def input(self, request):
         if not self.window:
@@ -418,6 +509,7 @@ def on_input(_source, _condition):
         request = json.loads(line)
         method = request.get('method')
         if method == 'catalog':
+            renderer.configure_native_types(request.get('nativeControls', renderer.native_configuration or []))
             respond(renderer.catalog())
         elif method == 'render':
             renderer.render(request)
@@ -427,6 +519,8 @@ def on_input(_source, _condition):
             GLib.timeout_add(100, finish_capture)
         elif method == 'capture':
             respond(renderer.capture())
+        elif method == 'inspect-css':
+            respond(renderer.inspect_css(request))
         else:
             raise ValueError('Unknown request method.')
     except Exception as error:

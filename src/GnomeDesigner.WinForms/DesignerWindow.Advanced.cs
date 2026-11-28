@@ -96,6 +96,15 @@ internal sealed partial class DesignerWindow
         multiSelection.Clear(); multiSelection.Add(selection); RefreshDocument();
     }
 
+    private void UnwrapSelection()
+    {
+        if (ui?.FindKey(selection ?? "") is not { } node) return;
+        if (MessageBox.Show(this, "Remove the box wrapper? References to its ID in application code are not updated.", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        selection = ui.Unwrap(node);
+        multiSelection.Clear();
+        RefreshDocument();
+    }
+
     private SourceDocument[] ActiveSheets() => styles.Concat(open.Where(d => Path.GetExtension(d.Path).Equals(".css", StringComparison.OrdinalIgnoreCase)).Select(d => d.Path)).Distinct().Select(path => open.FirstOrDefault(d => d.Path == path) ?? SourceDocument.Open(path)).ToArray();
 
     private void InspectStyles()
@@ -105,10 +114,25 @@ internal sealed partial class DesignerWindow
         var name = geometry?.CssName;
         if (string.IsNullOrWhiteSpace(name)) name = Ask("CSS node name", UiDocument.EffectiveType(node).Replace("Gtk", "").ToLowerInvariant());
         if (string.IsNullOrWhiteSpace(name)) return;
-        var states = new List<string>();
-        foreach (var (flag, pseudo) in new[] { ("PRELIGHT", "hover"), ("ACTIVE", "active"), ("FOCUSED", "focus"), ("INSENSITIVE", "disabled"), ("CHECKED", "checked"), ("SELECTED", "selected"), ("BACKDROP", "backdrop") }) if (geometry?.State.Contains(flag, StringComparison.OrdinalIgnoreCase) == true) states.Add(pseudo);
-        var rows = CssInspection.Find(ActiveSheets(), name, UiDocument.Get(node, "name") ?? "", geometry?.Classes ?? UiDocument.Classes(node).ToArray(), states);
-        ShowText("Style candidates from open / loaded CSS (not computed CSS)", string.Join(Environment.NewLine, rows.Select(r => $"{r.Property}: {r.Value}  [{r.Selector}; specificity {r.Specificity}]\r\n  {r.Path}")));
+        var ancestry = geometry?.Ancestry ?? [new CssNode(name, UiDocument.Get(node, "name") ?? "", UiDocument.Classes(node).ToArray(), [])];
+        var rows = CssInspection.Find(ActiveSheets(), ancestry);
+        var text = string.Join(Environment.NewLine, rows.Select(r => $"{r.Property}: {r.Value}  [{r.Selector}; specificity {r.Specificity}{(r.Inherited ? "; potentially inherited" : "")}{(r.Context.Length > 0 ? "; conditional: " + r.Context : "")}]\r\n  {r.Path}"));
+        var native = geometry?.ComputedStyle == null ? "" : string.Join(Environment.NewLine, geometry.ComputedStyle.Select(p => $"{p.Key}: {p.Value}"));
+        ShowText("Native values and stylesheet candidates (not the complete GTK cascade)", $"NATIVE VALUES\r\nForeground: {geometry?.Foreground}\r\nFont: {geometry?.Font}\r\n{native}\r\n\r\nSOURCE CANDIDATES\r\n{text}");
+    }
+
+    private async Task InspectNativeCssAsync()
+    {
+        if (renderer == null || rendering || frame == null || selection == null || galleryType != null) return;
+        var selected = selection;
+        var version = revision;
+        try
+        {
+            var dump = await renderer.RequestAsync<NativeCssDump>(new { method = "inspect-css", key = selected, recursive = true });
+            if (IsDisposed || revision != version || selection != selected) return;
+            ShowText("Native GTK CSS nodes and computed style (diagnostic format)", dump.Text);
+        }
+        catch (Exception e) { Log("Native CSS inspection: " + e.Message); }
     }
 
     private void FindTokenUses()
@@ -156,8 +180,8 @@ internal sealed partial class DesignerWindow
             var sheets = ActiveSheets().Select(d => new { path = Path.IsPathRooted(d.Path) ? d.Path : "", text = d.Text }).ToArray();
             await using var left = new RendererClient(distribution.Text.Trim(), mode == "toolkit" ? 3 : gtk3 ? 3 : 4);
             await using var right = new RendererClient(distribution.Text.Trim(), mode == "toolkit" ? 4 : gtk3 ? 3 : 4);
-            var a = await left.RequestAsync<RenderFrame>(new { method = "render", xml = SingleWidgetXml(type, mode == "toolkit" || gtk3), styles = sheets, gallery = true, width = 420, height = 320, dark = false });
-            var b = await right.RequestAsync<RenderFrame>(new { method = "render", xml = SingleWidgetXml(type, mode != "toolkit" && gtk3), styles = sheets, gallery = true, width = 420, height = 320, dark = mode == "scheme" });
+            var a = await left.RequestAsync<RenderFrame>(new { method = "render", xml = SingleWidgetXml(type, mode == "toolkit" || gtk3), styles = sheets, nativeControls, adapters, gallery = true, width = 420, height = 320, dark = false });
+            var b = await right.RequestAsync<RenderFrame>(new { method = "render", xml = SingleWidgetXml(type, mode != "toolkit" && gtk3), styles = sheets, nativeControls, adapters, gallery = true, width = 420, height = 320, dark = mode == "scheme" });
             using var form = new Form { Text = mode == "toolkit" ? "GTK3 / GTK4 comparison" : "Light / dark comparison", Width = 1000, Height = 520, StartPosition = FormStartPosition.CenterParent };
             var split = Split(Orientation.Vertical, 490, 990, 490); form.Controls.Add(split);
             var first = new PreviewCanvas { Dock = DockStyle.Fill }; first.SetFrame(a); split.Panel1.Controls.Add(first);
@@ -219,16 +243,65 @@ internal sealed partial class DesignerWindow
         FillToolbox(); ScheduleRender();
     }
 
-    private async Task<string> RunWslAsync(string command, params string[] arguments)
+    private void LoadNativeControls()
+    {
+        using var dialog = new OpenFileDialog { Filter = "Native GI control manifest|*.json" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var entries = JsonSerializer.Deserialize<NativeControl[]>(File.ReadAllText(dialog.FileName), new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
+        NativeControl.Validate(entries);
+        if (MessageBox.Show(this, "These installed native libraries execute code inside the WSL preview worker. Only load trusted design-safe widgets. Continue?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        nativeControls = entries;
+        nativeControlRevision++;
+        if (!rendering) _ = ConnectAsync(); else ScheduleRender();
+    }
+
+    private void ClearNativeControls()
+    {
+        nativeControls = [];
+        nativeControlRevision++;
+        if (!rendering) _ = ConnectAsync(); else ScheduleRender();
+    }
+
+    private Task<string> RunWslAsync(string command, params string[] arguments)
+        => RunWslWithTimeoutAsync(TimeSpan.FromSeconds(45), command, arguments);
+
+    private async Task<string> RunWslWithTimeoutAsync(TimeSpan duration, string command, params string[] arguments)
     {
         var info = new ProcessStartInfo("wsl.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var value in new[] { "-d", distribution.Text.Trim(), "--exec", command }.Concat(arguments)) info.ArgumentList.Add(value);
         using var process = Process.Start(info) ?? throw new IOException("Could not start WSL.");
         var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        using var timeout = new CancellationTokenSource(duration);
         try { await process.WaitForExitAsync(timeout.Token); } catch (OperationCanceledException) { process.Kill(true); throw; }
         if (process.ExitCode != 0) throw new IOException(await stderr);
         return await stdout;
+    }
+
+    private async Task RunVisualSuiteAsync(bool update)
+    {
+        using var manifest = new OpenFileDialog { Filter = "Visual suite manifest|*.json" };
+        if (manifest.ShowDialog(this) != DialogResult.OK) return;
+        using var baselines = new FolderBrowserDialog { Description = "Choose the reviewed baseline folder" };
+        if (baselines.ShowDialog(this) != DialogResult.OK) return;
+        using var output = new FolderBrowserDialog { Description = "Choose a separate output / report folder" };
+        if (output.ShowDialog(this) != DialogResult.OK) return;
+        if (string.Equals(Path.GetFullPath(baselines.SelectedPath), Path.GetFullPath(output.SelectedPath), StringComparison.OrdinalIgnoreCase))
+        {
+            Log("Visual suite: baseline and output directories must be separate.");
+            return;
+        }
+        if (MessageBox.Show(this, update ? "Replace baseline images using this trusted manifest? Native controls may execute library code." : "Run this trusted visual suite manifest? Native controls may execute library code.", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        var script = Path.Combine(AppContext.BaseDirectory, "tools", "visual_suite.py");
+        // Use a unique run subfolder so previous reports cannot be mistaken for a new result.
+        var runFolder = Path.Combine(output.SelectedPath, "run-" + Guid.NewGuid().ToString("N"));
+        var report = Path.Combine(runFolder, "report.json");
+        var command = "exec /usr/bin/python3 \"$(wslpath -a \"$1\")\" \"$(wslpath -a \"$2\")\" --baselines \"$(wslpath -a \"$3\")\" --output \"$(wslpath -a \"$4\")\"" + (update ? " --update" : "");
+        try
+        {
+            Log(await RunWslWithTimeoutAsync(TimeSpan.FromMinutes(10), "bash", "-c", command, "gnome-designer", script, manifest.FileName, baselines.SelectedPath, runFolder));
+        }
+        catch (Exception e) { Log("Visual suite: " + e.Message); }
+        if (!IsDisposed && File.Exists(report)) ShowText("Visual regression report — " + runFolder, File.ReadAllText(report));
     }
 
     private async Task CompileScssAsync()
