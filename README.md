@@ -1,4 +1,4 @@
-# GNOME-Designer 0.10.0
+# GNOME-Designer 0.11.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,17 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.10.0
+## New in 0.11.0
+
+- **Accessibility:** GTK3 ATK names/descriptions/roles; GTK4 native roles plus source/name hints; visual editing of accessible labels, descriptions and single labeling relations; source-only review for unrendered widgets.
+- **Focus:** native focus target overlay, forward/backward keyboard traversal and observed transition history.
+- **Contrast:** opaque sRGB contrast calculator, AA/AAA reference thresholds, conservative widget contrast estimates and explicit unknown evidence.
+- **Display quality:** native 1×/2× GTK X11 scaling, independent text DPI from 100–200%, high-contrast profiles, logical/physical geometry and capture dimensions, four-way preview comparison.
+- **Visual QA:** Pango text fit diagnostics, source and native review, JSON export, six-case quality suite with scale, name, text and focus assertions. Failed quality gates cannot replace reviewed baselines.
+
+See [Accessibility and display quality](docs/ACCESSIBILITY-QUALITY.md) for qualification and limitations.
+
+## Previously in 0.10.0
 
 - **Cascade inspector:** loaded-provider priority and registration order, tuple specificity, declaration order, direct/inherited/overridden/uncertain rows, source location and import ancestry.
 - **Provider controls:** reorder loaded GTK stylesheets and assign preview-only priority (1–1000); variant selection is respected. No source files are changed by provider configuration.

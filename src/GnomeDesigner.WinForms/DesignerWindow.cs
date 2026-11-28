@@ -148,7 +148,7 @@ internal sealed partial class DesignerWindow : Form
         var showTool = new ToolStripMenuItem("Show tool");
         foreach (var name in DockLayout.ToolNames) showTool.DropDownItems.Add(Item(name, () => panels.ShowPanel(name)));
         workspace.DropDownItems.Insert(0, showTool);
-        Group("Visual QA", Item("Compare GTK3 / GTK4 or light / dark", () => _ = ComparePreviewAsync()), Item("Save preview baseline", SaveBaseline), Item("Compare against baseline", CompareBaseline), Item("Accessibility audit", AuditAccessibility), Item("Run visual regression suite", () => _ = RunVisualSuiteAsync(false)), Item("Update visual suite baselines", () => _ = RunVisualSuiteAsync(true)));
+        Group("Visual QA", Item("Compare GTK3 / GTK4 or light / dark", () => _ = ComparePreviewAsync()), Item("Save preview baseline", SaveBaseline), Item("Compare against baseline", CompareBaseline), Item("Accessibility audit", AuditAccessibility), Item("Display / text scale and contrast", ConfigurePreviewQuality), Item("Toggle focus overlay", ToggleFocusOverlay), Item("Focus next", () => _ = StepFocusAsync(false)), Item("Focus previous", () => _ = StepFocusAsync(true)), Item("Focus trace", ShowFocusTrace), Item("Text contrast calculator", ContrastCalculator), Item("Compare display sizes / text scale", () => _ = CompareQualityAsync()), Item("Run visual regression suite", () => _ = RunVisualSuiteAsync(false)), Item("Update visual suite baselines", () => _ = RunVisualSuiteAsync(true)));
         Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Load trusted native controls", LoadNativeControls), Item("Clear native controls", ClearNativeControls), Item("Open SVG Designer", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
         Group("Help", Item("About", () => MessageBox.Show(this, "GNOME-Designer\nVisual GTK and GNOME theme editing\n.NET 11 / WinForms", Text)));
         return menu;
@@ -459,6 +459,7 @@ internal sealed partial class DesignerWindow : Form
         model.Add("CSS classes", "Styles", "Space-separated style classes", () => string.Join(" ", UiDocument.Classes(node)), value => ui.SetClasses(node, value));
         var listed = new HashSet<string>();
         var kind = UiDocument.EffectiveType(node);
+        AddAccessibilityProperties(model, node, kind);
         if (catalog.TryGetValue(catalog.ContainsKey(kind) ? kind : adapters.GetValueOrDefault(kind, kind), out var metadata))
             foreach (var p in metadata.Properties)
             {
@@ -494,6 +495,15 @@ internal sealed partial class DesignerWindow : Form
             model.Add("Foreground", "Computed", "Native style context foreground", () => geometry.Foreground);
             model.Add("Font", "Computed", "Native Pango font description", () => geometry.Font);
             model.Add("State", "Computed", "Native widget state flags", () => geometry.State);
+            if (geometry.Accessibility is { } accessible)
+            {
+                model.Add("Runtime role", "Accessibility (preview)", "Native GTK/ATK role", () => accessible.Role);
+                model.Add("Name / hint", "Accessibility (preview)", accessible.NameOrigin, () => accessible.Name);
+                model.Add("Description / hint", "Accessibility (preview)", accessible.NameOrigin, () => accessible.Description);
+                model.Add("Labeling relations", "Accessibility (preview)", "Native ATK or source labeling relations", () => string.Join(", ", accessible.Relations ?? []));
+                model.Add("Focusable", "Accessibility (preview)", "Native direct focus eligibility", () => accessible.Focusable.ToString());
+                model.Add("Focused", "Accessibility (preview)", "Native focus, including internal target mapping", () => (geometry.Key == frame.Quality?.FocusKey).ToString());
+            }
             foreach (var entry in geometry.ComputedStyle ?? new Dictionary<string, string>())
                 model.Add("CSS " + entry.Key, "Computed", "Native GtkStyleContext value", () => entry.Value);
         }
@@ -683,10 +693,10 @@ internal sealed partial class DesignerWindow : Form
     }
     private async Task<RendererClient> GetRendererAsync()
     {
-        var identity = distribution.Text.Trim() + ":" + toolkit.SelectedIndex + ":" + nativeControlRevision;
+        var identity = distribution.Text.Trim() + ":" + toolkit.SelectedIndex + ":" + nativeControlRevision + ":" + DisplayScale + ":" + settings.PreviewHighContrast;
         if (renderer != null && rendererIdentity == identity) return renderer;
         if (renderer != null) await renderer.DisposeAsync();
-        renderer = new RendererClient(distribution.Text.Trim(), toolkit.SelectedIndex == 1 ? 3 : 4);
+        renderer = new RendererClient(distribution.Text.Trim(), toolkit.SelectedIndex == 1 ? 3 : 4, DisplayScale, settings.PreviewHighContrast);
         rendererIdentity = identity;
         renderer.Diagnostic += Log;
         catalog.Clear();
@@ -734,9 +744,10 @@ internal sealed partial class DesignerWindow : Form
             var cascadeSources = new CssSourceIndex(activeStyles);
             if (current != null && Path.GetExtension(current.Path).Equals(".scss", StringComparison.OrdinalIgnoreCase)) Log("Use Theme > Compile SCSS preview to produce a separate CSS file.");
             status.Text = "Rendering native GTK...";
-            var result = await client.RequestAsync<RenderFrame>(new { method = "render", xml, rootKey = galleryType == null && previewDoc == current ? RootKey(selection) : null, styles = activeStyles, resources = resourceFiles.ToArray(), adapters, nativeControls, state = galleryState, matrix = galleryMatrix, gallery = galleryType != null, rtl = rightToLeftPreview, dark = scheme.SelectedIndex == 1, width = int.TryParse(previewWidth.Text, out var w) ? w : 800, height = int.TryParse(previewHeight.Text, out var h) ? h : 600 });
+            var result = await client.RequestAsync<RenderFrame>(new { method = "render", xml, rootKey = galleryType == null && previewDoc == current ? RootKey(selection) : null, styles = activeStyles, resources = resourceFiles.ToArray(), adapters, nativeControls, state = galleryState, matrix = galleryMatrix, gallery = galleryType != null, rtl = rightToLeftPreview, dark = scheme.SelectedIndex == 1, textScale = TextScale, highContrast = settings.PreviewHighContrast, width = int.TryParse(previewWidth.Text, out var w) ? w : 800, height = int.TryParse(previewHeight.Text, out var h) ? h : 600 });
             if (version != revision || IsDisposed) return;
             inspectedSources = cascadeSources;
+            focusTrace.Clear();
             ApplyFrame(result);
         }
         catch (Exception e) { if (!IsDisposed) { Log("Preview: " + e.Message); frame = null; canvas.LayoutEditingEnabled = false; canvas.SetFrame(null); } }
@@ -762,7 +773,16 @@ internal sealed partial class DesignerWindow : Form
         if (galleryType == null) ShowWidget();
         else { canvas.SelectedKey = null; canvas.SelectedKeys = []; canvas.Invalidate(); }
         foreach (var warning in result.Warnings) { problems.Items.Add(warning); Log(warning); }
-        status.Text = $"Native preview · {result.Width} × {result.Height} · {result.Widgets.Length} widgets";
+        if (result.Quality is { } quality)
+        {
+            if (focusTrace.Count == 0 || focusTrace[^1] != (quality.FocusKey ?? "(none)"))
+            {
+                focusTrace.Add(quality.FocusKey ?? "(none)");
+                if (focusTrace.Count > 500) focusTrace.RemoveAt(0);
+            }
+            status.Text = $"GTK · {result.Width} × {result.Height} logical · {quality.PixelWidth} × {quality.PixelHeight} px · {quality.Scale}× · text {quality.TextScale}% · {(quality.HighContrast ? "high contrast" : "standard contrast")}";
+        }
+        else status.Text = $"Native preview · {result.Width} × {result.Height} · {result.Widgets.Length} widgets";
     }
     private async Task ForwardInputAsync(object request)
     {

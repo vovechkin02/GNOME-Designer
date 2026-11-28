@@ -12,6 +12,9 @@ public sealed class WorkspaceSettings
     public int Scheme { get; set; }
     public string Width { get; set; } = "800";
     public string Height { get; set; } = "600";
+    public int PreviewScale { get; set; } = 1;
+    public int PreviewTextScale { get; set; } = 100;
+    public bool PreviewHighContrast { get; set; }
     public DockLayout? Docking { get; set; }
     public Dictionary<string, string> DockLocations { get; set; } = new();
     public bool FilterPreviewByTokenVariant { get; set; }

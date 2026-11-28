@@ -197,13 +197,6 @@ internal sealed partial class DesignerWindow
         form.Controls.Add(new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, Image = diff }); form.ShowDialog(this);
     }
 
-    private void AuditAccessibility()
-    {
-        if (ui == null) return;
-        var issues = ui.Objects.Where(n => UiDocument.EffectiveType(n) is "GtkButton" or "GtkToggleButton" or "GtkEntry" or "GtkSearchEntry" or "GtkMenuButton").Where(n => string.IsNullOrWhiteSpace(UiDocument.Get(n, "label")) && string.IsNullOrWhiteSpace(UiDocument.Get(n, "tooltip-text")) && !n.Descendants("property").Any(p => (string?)p.Attribute("name") == "label") && !n.Elements("accessibility").Any()).Select(n => $"Review accessible name: {UiDocument.IdOf(n)} ({UiDocument.TypeOf(n)})");
-        ShowText("Accessibility review (heuristic; not an AT-SPI audit)", string.Join(Environment.NewLine, issues));
-    }
-
     private void RegisterResources()
     {
         using var dialog = new OpenFileDialog { Filter = "Compiled GResource|*.gresource", Multiselect = true };

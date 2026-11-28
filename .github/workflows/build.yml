@@ -21,4 +21,8 @@ jobs:
       - run: /usr/bin/python3 tests/test_visual_suite.py
       - run: /usr/bin/python3 tests/test_vm_preview.py
       - run: /usr/bin/python3 tests/test_svg_preview.py
+      - run: /usr/bin/python3 tests/test_preview_quality.py
+      - run: xvfb-run -a -s '-screen 0 1920x1080x24' env GDK_SCALE=1 /usr/bin/python3 tests/test_gtk3_accessibility.py
+      - run: xvfb-run -a -s '-screen 0 3840x2160x24' env GDK_SCALE=2 /usr/bin/python3 tests/test_gtk3_accessibility.py
       - run: /usr/bin/python3 tests/test_renderer.py
+      - run: /usr/bin/python3 tools/visual_suite.py samples/quality-suite.json --baselines /tmp/quality-baselines --output /tmp/quality-output --update

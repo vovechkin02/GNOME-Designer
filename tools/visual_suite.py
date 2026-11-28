@@ -31,6 +31,22 @@ def load_cases(manifest):
             value = case.get(dimension, 400)
             if type(value) is not int or not 100 <= value <= maximum:
                 raise ValueError(f'{name}: invalid {dimension}.')
+        if type(case.get('scale', 1)) is not int or case.get('scale', 1) not in (1, 2):
+            raise ValueError(f'{name}: scale must be 1 or 2.')
+        if type(case.get('textScale', 100)) is not int or not 100 <= case.get('textScale', 100) <= 200:
+            raise ValueError(f'{name}: textScale must be 100–200.')
+        for flag in ('highContrast', 'requireViewport', 'rejectEllipsized', 'requireMetadata'):
+            if type(case.get(flag, False)) is not bool:
+                raise ValueError(f'{name}: {flag} must be Boolean.')
+        steps = case.get('focusSteps', 0)
+        if type(steps) is not int or not 0 <= steps <= 40:
+            raise ValueError(f'{name}: focusSteps must be 0–40.')
+        for key in ('requiredNameKeys', 'expectedFocusKeys'):
+            values = case.get(key, [])
+            if not isinstance(values, list) or any(not isinstance(value, str) or not re.fullmatch(r'n[0-9]+', value) for value in values):
+                raise ValueError(f'{name}: invalid {key}.')
+        if case.get('expectedFocusKeys') and not steps:
+            raise ValueError(f'{name}: expectedFocusKeys requires focusSteps.')
         for key in ('fuzzPercent', 'maxChangedPercent'):
             value = case.get(key, 0)
             if type(value) not in (int, float) or not 0 <= value <= 100:
@@ -72,23 +88,36 @@ def render_case(case, folder):
                'width': case.get('width', 400), 'height': case.get('height', 400),
                'dark': case.get('dark', False), 'rtl': case.get('rtl', False), 'gallery': case.get('gallery', False),
                'state': case.get('state', 'normal'), 'matrix': case.get('matrix', False),
+               'textScale': case.get('textScale', 100), 'highContrast': case.get('highContrast', False),
                'rootId': case.get('rootId'), 'adapters': case.get('adapters', {}), 'nativeControls': case.get('nativeControls', [])}
-    command = ['xvfb-run', '-a', '-s', '-screen 0 1920x1080x24 -nolisten tcp', 'env', 'GDK_BACKEND=x11',
+    scale = case.get('scale', 1)
+    screen = '3840x2160x24' if scale == 2 else '1920x1080x24'
+    command = ['xvfb-run', '-a', '-s', f'-screen 0 {screen} -nolisten tcp', 'env', 'GDK_BACKEND=x11', f'GDK_SCALE={scale}', f'ADW_DEBUG_HIGH_CONTRAST={int(case.get("highContrast", False))}',
                '/usr/bin/python3', str(ROOT / 'renderers/gtk_renderer.py'), '--gtk', str(case['toolkit'])]
     # EOF must arrive only after the GLib asynchronous capture response.
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True) as worker:
         try:
-            worker.stdin.write(json.dumps(request) + '\n')
-            worker.stdin.flush()
-            if not select.select([worker.stdout], [], [], 45)[0]:
-                raise TimeoutError('Renderer response timed out.')
-            line = worker.stdout.readline()
-            if not line:
-                raise RuntimeError('Renderer exited without returning a frame.')
-            response = json.loads(line)
-            if 'error' in response:
-                raise RuntimeError(response['error'])
-            return response['result']
+            def exchange(payload):
+                worker.stdin.write(json.dumps(payload) + '\n')
+                worker.stdin.flush()
+                if not select.select([worker.stdout], [], [], 45)[0]:
+                    raise TimeoutError('Renderer response timed out.')
+                line = worker.stdout.readline()
+                if not line:
+                    raise RuntimeError('Renderer exited without returning a frame.')
+                response = json.loads(line)
+                if 'error' in response:
+                    raise RuntimeError(response['error'])
+                return response['result']
+
+            result = exchange(request)
+            if case.get('focusSteps'):
+                focus = [result.get('quality', {}).get('focusKey')]
+                for _ in range(case['focusSteps']):
+                    step = exchange({'method': 'input', 'kind': 'focus-step', 'backwards': False})
+                    focus.append(step.get('quality', {}).get('focusKey'))
+                result['focusTrace'] = focus
+            return result
         finally:
             worker.stdin.close()
             try:
@@ -98,6 +127,43 @@ def render_case(case, folder):
                 import signal
                 os.killpg(worker.pid, signal.SIGKILL)
                 worker.wait()
+
+
+def quality_checks(case, result, size):
+    """Validate explicit expectations without treating unobserved accessibility as a pass."""
+    quality = result.get('quality')
+    failures = []
+    if quality is None:
+        if any(key in case for key in ('scale', 'textScale', 'highContrast', 'requireViewport', 'rejectEllipsized', 'requireMetadata', 'requiredNameKeys', 'focusSteps')):
+            failures.append('Missing native quality metadata.')
+        return failures
+    for key, expected in [('scale', case.get('scale', 1)), ('textScale', case.get('textScale', 100)), ('highContrast', case.get('highContrast', False))]:
+        if quality.get(key) != expected:
+            failures.append(f'Native {key}: expected {expected}, got {quality.get(key)}.')
+    if quality.get('baseDpi', 0) > 0 and abs(quality.get('dpi', 0) - quality['baseDpi'] * case.get('textScale', 100) / 100) > 1:
+        failures.append('Native text DPI differs from the requested scale.')
+    if (quality.get('pixelWidth'), quality.get('pixelHeight')) != size or size != (result['width'] * quality['scale'], result['height'] * quality['scale']):
+        failures.append('Logical and physical capture dimensions disagree.')
+    if case.get('requireViewport') and (result['width'], result['height']) != (case.get('width', 400), case.get('height', 400)):
+        failures.append('Native logical viewport differs from the requested size.')
+    widgets = {w['key']: w for w in result.get('widgets', [])}
+    if case.get('requireMetadata') and not widgets:
+        failures.append('No mapped widget metadata.')
+    for key, widget in widgets.items():
+        a = widget.get('accessibility') or {}
+        if case.get('requireMetadata') and (not a or a.get('nameOrigin', '').startswith('unavailable')):
+            failures.append(f'{key}: accessibility metadata unavailable.')
+        if case.get('rejectEllipsized') and (a.get('ellipsized') or a.get('clipped')):
+            failures.append(f'{key}: text is clipped or ellipsized.')
+    for key in case.get('requiredNameKeys', []):
+        a = widgets.get(key, {}).get('accessibility') or {}
+        if not a.get('name', '').strip() and not any('label' in r or r == 'mnemonic-widget' for r in a.get('relations', [])):
+            failures.append(f'{key}: no accessible name or source labeling hint.')
+    if case.get('focusSteps') and len(result.get('focusTrace', [])) != case['focusSteps'] + 1:
+        failures.append('Incomplete focus traversal.')
+    if case.get('expectedFocusKeys') and not set(case['expectedFocusKeys']).issubset(set(result.get('focusTrace', []))):
+        failures.append('One or more expected widget focus targets were not visited.')
+    return failures
 
 
 def run(manifest, baselines, output, update=False):
@@ -119,7 +185,13 @@ def run(manifest, baselines, output, update=False):
             actual.unlink(missing_ok=True)
             result = render_case(case, manifest.parent)
             actual.write_bytes(base64.b64decode(result['png'], validate=True))
-            png_size(actual)
+            size = png_size(actual)
+            row['quality'] = result.get('quality')
+            row['focusTrace'] = result.get('focusTrace', [])
+            row['qualityFailures'] = quality_checks(case, result, size)
+            if row['qualityFailures']:
+                row['status'] = 'fail'
+                raise RuntimeError('Native quality expectations were not met.')
             row['warnings'] = result.get('warnings', [])
             if row['warnings'] and not case.get('allowWarnings', False):
                 raise RuntimeError('Native renderer reported warnings; inspect the report.')

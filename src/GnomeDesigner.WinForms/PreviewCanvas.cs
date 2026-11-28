@@ -18,6 +18,7 @@ internal sealed class PreviewCanvas : Control
     public string[] SelectedKeys { get; set; } = [];
     private Point? dragPoint;
     public bool Interactive { get; set; }
+    public bool ShowFocusOverlay { get; set; }
     public bool ReadOnlySelection { get; set; }
     public bool LayoutEditingEnabled { get; set; }
     public Func<string, bool>? CanMoveLayout { get; set; }
@@ -61,9 +62,9 @@ internal sealed class PreviewCanvas : Control
             TextRenderer.DrawText(e.Graphics, EmptyMessage, Font, ClientRectangle, Color.DimGray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             return;
         }
-        var fit = Math.Min((Width - 32f) / image.Width, (Height - 32f) / image.Height);
+        var fit = Math.Min((Width - 32f) / frame.Width, (Height - 32f) / frame.Height);
         var scale = Math.Max(.05f, Math.Min(fit, 1f) * Zoom);
-        destination = new RectangleF((Width - image.Width * scale) / 2, (Height - image.Height * scale) / 2, image.Width * scale, image.Height * scale);
+        destination = new RectangleF((Width - frame.Width * scale) / 2, (Height - frame.Height * scale) / 2, frame.Width * scale, frame.Height * scale);
         e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         e.Graphics.DrawImage(image, destination);
         foreach (var selected in frame.Widgets.Where(w => !Interactive && (w.Key == SelectedKey || SelectedKeys.Contains(w.Key))))
@@ -79,6 +80,14 @@ internal sealed class PreviewCanvas : Control
                 e.Graphics.FillRectangle(fill, handle);
                 e.Graphics.DrawRectangle(pen, handle.X, handle.Y, handle.Width, handle.Height);
             }
+        }
+        if (ShowFocusOverlay && frame.Quality?.FocusKey is { } focusedKey && frame.Widgets.FirstOrDefault(w => w.Key == focusedKey) is { } focused)
+        {
+            var bounds = ToCanvas(focused);
+            using var outer = new Pen(Color.Black, 4);
+            using var inner = new Pen(Color.Gold, 2) { DashStyle = DashStyle.Dash };
+            e.Graphics.DrawRectangle(outer, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            e.Graphics.DrawRectangle(inner, bounds.X, bounds.Y, bounds.Width, bounds.Height);
         }
         if (movingLayout && down is { } origin && movePoint is { } cursor && frame.Widgets.FirstOrDefault(w => w.Key == downKey) is { } moving)
         {
@@ -201,8 +210,8 @@ internal sealed class PreviewCanvas : Control
     {
         if (Interactive)
         {
-            var key = e.KeyCode switch { Keys.Enter => "Return", Keys.Back => "BackSpace", Keys.Escape => "Escape", Keys.Tab => "Tab", Keys.Left => "Left", Keys.Right => "Right", Keys.Up => "Up", Keys.Down => "Down", Keys.Delete => "Delete", _ => null };
-            if (key != null) InputRequested?.Invoke(new { method = "input", kind = "key", key });
+            var key = e.KeyCode switch { Keys.Enter => "Return", Keys.Back => "BackSpace", Keys.Escape => "Escape", Keys.Tab => e.Shift ? "shift+Tab" : "Tab", Keys.Left => "Left", Keys.Right => "Right", Keys.Up => "Up", Keys.Down => "Down", Keys.Delete => "Delete", _ => null };
+            if (key != null) { InputRequested?.Invoke(new { method = "input", kind = "key", key }); e.SuppressKeyPress = true; }
         }
         base.OnKeyDown(e);
     }

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import gi
 from css_staging import stage_css
+from preview_quality import validate_scale, physical_size, physical_point, png_dimensions
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--gtk', choices=['3', '4'], default='4')
@@ -23,12 +24,16 @@ if not GTK4:
     os.environ.setdefault('GTK_CSS_DEBUG', '1')
 gi.require_version('Gtk', '4.0' if GTK4 else '3.0')
 gi.require_version('GdkX11', '4.0' if GTK4 else '3.0')
-from gi.repository import Gtk, Gdk, GdkX11, GObject, GLib, Gio
+gi.require_version('Pango', '1.0')
+gi.require_version('PangoCairo', '1.0')
+from gi.repository import Gtk, Gdk, GdkX11, GObject, GLib, Gio, Pango, PangoCairo
 if GTK4:
     gi.require_version('Adw', '1')
     from gi.repository import Adw
     Adw.init()
 else:
+    gi.require_version('Atk', '1.0')
+    from gi.repository import Atk
     Gtk.init([])
 
 
@@ -51,6 +56,14 @@ class Renderer:
         self.types = self.discover_types()
         self.native_types = set()
         self.native_configuration = None
+        self.accessible_source = {}
+        self.text_scale = 100
+        self.requested_width = 800
+        self.requested_height = 600
+        self.base_theme = Gtk.Settings.get_default().get_property('gtk-theme-name')
+        self.base_dpi = Gtk.Settings.get_default().get_property('gtk-xft-dpi')
+        if self.base_dpi <= 0:
+            self.base_dpi = 96 * 1024
 
     def discover_types(self):
         types = {}
@@ -63,6 +76,8 @@ class Renderer:
                         types[prefix + name] = cls
                 except (TypeError, AttributeError, RuntimeError):
                     continue
+        if not GTK4:
+            types['AtkObject'] = Atk.Object
         return types
 
     def configure_native_types(self, configuration):
@@ -145,6 +160,7 @@ class Renderer:
         self.builder = None
         self.objects.clear()
         self.parent_keys.clear()
+        self.accessible_source.clear()
         for resource in self.resources:
             Gio.resources_unregister(resource)
         self.resources.clear()
@@ -158,6 +174,7 @@ class Renderer:
 
     def apply_css(self, request):
         settings = Gtk.Settings.get_default()
+        settings.set_property('gtk-xft-dpi', round(self.base_dpi * self.text_scale / 100))
         settings.set_property('gtk-application-prefer-dark-theme', bool(request.get('dark')))
         if GTK4:
             Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK if request.get('dark') else Adw.ColorScheme.FORCE_LIGHT)
@@ -253,11 +270,28 @@ class Renderer:
             cls = self.types[kind]
             # Disallow arbitrary GtkBuilder-instantiated nonvisual services.
             safe = {'GtkAdjustment', 'GtkStringList', 'GtkListStore', 'GtkTreeStore', 'GtkTextBuffer', 'GtkEntryBuffer', 'GtkSizeGroup', 'GtkSingleSelection', 'GtkMultiSelection', 'GtkNoSelection', 'GtkSignalListItemFactory', 'GtkListItemFactory', 'GtkFilterListModel', 'GtkSortListModel', 'GtkTreeListModel', 'GtkSelectionFilterModel', 'GtkCustomFilter', 'GtkCustomSorter', 'GtkStackPage', 'GtkNotebookPage', 'GtkColumnViewColumn', 'GtkBuilderListItemFactory', 'GtkShortcutController', 'GtkEventControllerMotion', 'GtkEventControllerKey', 'GtkGestureClick', 'AdwTabPage', 'AdwViewStackPage', 'AdwComboRow', 'AdwBreakpoint', 'AdwBreakpointBin', 'AdwClampLayout', 'GtkFileFilter'}
-            if not issubclass(cls, Gtk.Widget) and kind not in safe:
+            # ATK properties are permitted only on an existing widget's accessible internal child.
+            accessible_child = (not GTK4 and kind == 'AtkObject' and parent is not None
+                                and parents.get(node) is not None
+                                and parents[node].get('internal-child') == 'accessible'
+                                and self.types.get(parent.get('class')) is not None
+                                and issubclass(self.types[parent.get('class')], Gtk.Widget))
+            if not issubclass(cls, Gtk.Widget) and kind not in safe and not accessible_child:
                 raise ValueError(f'Nonvisual type {kind} is not supported by the preview allowlist.')
             for attr in ('constructor', 'type-func'):
                 if attr in node.attrib:
                     raise ValueError(f'Unsupported GtkBuilder attribute {attr}.')
+        for node, key in keys.items():
+            block = node.find('accessibility')
+            props = {} if block is None else {p.get('name'): p.text or '' for p in block.findall('property')}
+            relations = [] if block is None else [r.get('name') or r.get('type') or '' for r in block.findall('relation')]
+            self.accessible_source[key] = {'name': props.get('label', ''), 'description': props.get('description', ''), 'relations': relations}
+        # Mnemonic targets are a source hint, not an AT-SPI name assertion.
+        id_keys = {identifier: key for key, identifier in self.objects.items()}
+        for node in keys:
+            target = next((p.text for p in node.findall('property') if p.get('name') == 'mnemonic-widget'), None)
+            if target in id_keys:
+                self.accessible_source[id_keys[target]]['relations'].append('mnemonic-widget')
         for parent in root.iter():
             for child in list(parent):
                 if child.tag in ('signal', 'binding', 'lookup', 'closure') or (child.tag == 'property' and any(k.startswith('bind-') for k in child.attrib)):
@@ -272,8 +306,13 @@ class Renderer:
     def render(self, request):
         self.clear()
         self.warnings = []
+        self.text_scale = request.get('textScale', 100)
+        validate_scale(int(os.environ.get('GDK_SCALE', '1')), self.text_scale, request.get('highContrast', False))
+        if not GTK4:
+            Gtk.Settings.get_default().set_property('gtk-theme-name', 'HighContrast' if request.get('highContrast', False) else self.base_theme)
         self.width = max(100, min(1800, int(request.get('width', 800))))
         self.height = max(100, min(980, int(request.get('height', 600))))
+        self.requested_width, self.requested_height = self.width, self.height
         self.adapters = request.get('adapters', {})
         self.configure_native_types(request.get('nativeControls', self.native_configuration or []))
         for path in request.get('resources', []):
@@ -440,6 +479,77 @@ class Renderer:
                 pass
         return result
 
+    def accessibility(self, widget, key):
+        """Collect public native metadata and explicitly labeled GTK4 source hints."""
+        source = self.accessible_source.get(key, {})
+        name, description = source.get('name', ''), source.get('description', '')
+        origin = 'source hint' if name else 'unknown'
+        role = ''
+        if GTK4:
+            role = self.scalar(widget.get_accessible_role())
+            if not name and hasattr(widget, 'get_label'):
+                label = widget.get_label()
+                if isinstance(label, str) and label.strip():
+                    name, origin = label, 'widget label hint'
+            if not name and widget.get_tooltip_text():
+                name, origin = widget.get_tooltip_text(), 'tooltip hint'
+        else:
+            accessible = widget.get_accessible()
+            if accessible is not None:
+                role = self.scalar(accessible.get_role())
+                name = accessible.get_name() or ''
+                description = accessible.get_description() or ''
+                origin = 'native ATK'
+                relations = accessible.ref_relation_set()
+                if relations is not None and relations.contains(Atk.RelationType.LABELLED_BY):
+                    source = dict(source, relations=[*source.get('relations', []), 'native labelled-by'])
+        # Buttons commonly draw text using an internal GtkLabel. Report that label's
+        # actual layout where available, rather than the enclosing button allocation.
+        label = widget if isinstance(widget, Gtk.Label) else None
+        if label is None and isinstance(widget, Gtk.Button) and hasattr(widget, 'get_child'):
+            child = widget.get_child()
+            if isinstance(child, Gtk.Label):
+                label = child
+        text, ellipsized, clipped = '', False, False
+        foreground = ''
+        font_pixels, font_weight = 0.0, 0
+        if label is not None and label.get_mapped():
+            text = label.get_text()
+            layout = label.get_layout()
+            ellipsized = layout.is_ellipsized()
+            ink, logical = layout.get_pixel_extents()
+            clipped = (logical.width > label.get_allocated_width() + 1 or
+                       logical.height > label.get_allocated_height() + 1)
+            context = label.get_style_context()
+            foreground = (context.get_color() if GTK4 else context.get_color(label.get_state_flags())).to_string()
+            font = layout.get_font_description() or label.get_pango_context().get_font_description()
+            if font is not None:
+                font_pixels = font.get_size() / Pango.SCALE
+                if not font.get_size_is_absolute():
+                    dpi = PangoCairo.context_get_resolution(label.get_pango_context())
+                    font_pixels *= (dpi if dpi > 0 else 96) / 72
+                font_weight = int(font.get_weight())
+        return {'role': role, 'name': name, 'description': description, 'nameOrigin': origin,
+                'relations': source.get('relations', []), 'focusable': widget.get_focusable() if GTK4 else widget.get_can_focus(),
+                'focused': widget.has_focus(), 'enabled': widget.is_sensitive(), 'text': text,
+                'ellipsized': ellipsized, 'clipped': clipped, 'textForeground': foreground,
+                'fontPixels': font_pixels, 'fontWeight': font_weight}
+
+    def safe_accessibility(self, widget, key):
+        try:
+            return self.accessibility(widget, key)
+        except (AttributeError, TypeError, RuntimeError, ValueError, ImportError) as error:
+            return {'nameOrigin': 'unavailable: ' + str(error)}
+
+    def focused_key(self):
+        widget = self.window.get_focus()
+        while widget is not None:
+            for key, identifier in self.objects.items():
+                if self.builder.get_object(identifier) == widget:
+                    return key
+            widget = widget.get_parent()
+        return None
+
     def capture(self):
         if not self.window:
             raise ValueError('Render a widget first.')
@@ -448,10 +558,11 @@ class Renderer:
         surface = self.window.get_surface() if GTK4 else self.window.get_window()
         width = surface.get_width()
         height = surface.get_height()
-        width, height = min(width, 1920), min(height, 1080)
-        if width < 1 or height < 1:
-            raise ValueError('Widget has not been allocated.')
-        png = subprocess.check_output(['import', '-window', 'root', '-crop', f'{width}x{height}+0+0', '+repage', 'png:-'], timeout=10)
+        scale = self.window.get_scale_factor()
+        pixel_width, pixel_height = physical_size(width, height, scale)
+        png = subprocess.check_output(['import', '-window', 'root', '-crop', f'{pixel_width}x{pixel_height}+0+0', '+repage', 'png:-'], timeout=10)
+        if png_dimensions(png) != (pixel_width, pixel_height):
+            raise ValueError('The preview exceeds the Xvfb capture surface; reduce logical size.')
         bounds = []
         for key, identifier in self.objects.items():
             widget = self.builder.get_object(identifier)
@@ -475,10 +586,14 @@ class Renderer:
                 color = context.get_color() if GTK4 else context.get_color(widget.get_state_flags())
                 description = widget.get_pango_context().get_font_description()
                 state = str(widget.get_state_flags())
-                bounds.append({'key': key, 'type': widget.__gtype__.name, 'x': x, 'y': y, 'width': w, 'height': h, 'classes': classes, 'foreground': color.to_string(), 'font': description.to_string() if description else '', 'state': state, 'cssName': self.css_node(widget)['name'], 'ancestry': self.css_ancestry(widget), 'computedStyle': self.computed_style(widget), 'parentKey': self.parent_keys.get(key), 'orientation': self.scalar(widget.get_orientation()) if hasattr(widget, 'get_orientation') else ''})
+                bounds.append({'key': key, 'type': widget.__gtype__.name, 'x': x, 'y': y, 'width': w, 'height': h, 'classes': classes, 'foreground': color.to_string(), 'font': description.to_string() if description else '', 'state': state, 'cssName': self.css_node(widget)['name'], 'ancestry': self.css_ancestry(widget), 'computedStyle': self.computed_style(widget), 'parentKey': self.parent_keys.get(key), 'orientation': self.scalar(widget.get_orientation()) if hasattr(widget, 'get_orientation') else '', 'accessibility': self.safe_accessibility(widget, key)})
             except (TypeError, AttributeError, RuntimeError):
                 continue
-        return {'png': base64.b64encode(png).decode(), 'width': width, 'height': height, 'widgets': bounds, 'warnings': self.warnings}
+        high_contrast = Adw.StyleManager.get_default().get_high_contrast() if GTK4 else Gtk.Settings.get_default().get_property('gtk-theme-name') == 'HighContrast'
+        return {'png': base64.b64encode(png).decode(), 'width': width, 'height': height, 'widgets': bounds, 'warnings': self.warnings,
+                'quality': {'scale': scale, 'pixelWidth': pixel_width, 'pixelHeight': pixel_height, 'textScale': self.text_scale,
+                            'highContrast': high_contrast, 'requestedWidth': self.requested_width, 'requestedHeight': self.requested_height,
+                            'focusKey': self.focused_key(), 'gtkVersion': int(args.gtk), 'dpi': Gtk.Settings.get_default().get_property('gtk-xft-dpi') / 1024, 'baseDpi': self.base_dpi / 1024}}
 
     def inspect_css(self, request):
         """Return GTK's own diagnostic node tree with style values, without parsing its unstable format."""
@@ -528,12 +643,14 @@ class Renderer:
             raise ValueError('Render a widget first.')
         kind = request.get('kind')
         if kind in ('move', 'click', 'down', 'up', 'scroll'):
-            x = max(0, min(1919, int(request.get('x', 0))))
-            y = max(0, min(1079, int(request.get('y', 0))))
+            surface = self.window.get_surface() if GTK4 else self.window.get_window()
+            x, y = physical_point(request.get('x', 0), request.get('y', 0), self.window.get_scale_factor(), surface.get_width(), surface.get_height())
             commands = ['xdotool', 'mousemove', str(x), str(y)]
             if kind != 'move':
                 action = {'click': 'click', 'down': 'mousedown', 'up': 'mouseup', 'scroll': 'click'}[kind]
                 commands += [action, str(max(1, min(5, int(request.get('button', 1)))))]
+        elif kind == 'focus-step':
+            commands = ['xdotool', 'windowfocus', '--sync', str(self.xid()), 'key', 'shift+Tab' if request.get('backwards') else 'Tab']
         elif kind == 'key':
             key = str(request.get('key', ''))
             if not re.fullmatch(r'[A-Za-z0-9_+\-]+', key):

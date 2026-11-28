@@ -1,0 +1,10 @@
+{
+  "cases": [
+    {"name":"gtk3-standard", "toolkit":3,"ui":"accessibility-gtk3.ui","styles":["accessibility.css"],"width":480,"height":320,"scale":1,"textScale":100,"requireMetadata":true,"requiredNameKeys":["n2","n4"],"focusSteps":4,"expectedFocusKeys":["n2","n4"],"rejectEllipsized":true},
+    {"name":"gtk3-hidpi", "toolkit":3,"ui":"accessibility-gtk3.ui","styles":["accessibility.css"],"width":480,"height":320,"scale":2,"textScale":100,"requireMetadata":true,"requiredNameKeys":["n2","n4"],"rejectEllipsized":true},
+    {"name":"gtk4-standard", "toolkit":4,"ui":"accessibility-gtk4.ui","styles":["accessibility.css"],"width":480,"height":320,"scale":1,"textScale":100,"requireMetadata":true,"requiredNameKeys":["n2","n3"],"focusSteps":4,"expectedFocusKeys":["n2","n3"],"rejectEllipsized":true},
+    {"name":"gtk4-hidpi", "toolkit":4,"ui":"accessibility-gtk4.ui","styles":["accessibility.css"],"width":480,"height":320,"scale":2,"textScale":100,"requireMetadata":true,"requiredNameKeys":["n2","n3"],"rejectEllipsized":true},
+    {"name":"gtk4-large-text", "toolkit":4,"ui":"accessibility-gtk4.ui","width":480,"height":320,"textScale":200,"requireMetadata":true,"rejectEllipsized":true},
+    {"name":"gtk4-compact-high-contrast", "toolkit":4,"ui":"accessibility-gtk4.ui","width":360,"height":260,"textScale":150,"highContrast":true,"dark":true,"rtl":true,"requireMetadata":true,"rejectEllipsized":true}
+  ]
+}

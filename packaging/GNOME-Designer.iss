@@ -2,7 +2,7 @@
 [Setup]
 AppId=GNOME-Designer
 AppName=GNOME-Designer
-AppVersion=0.10.0
+AppVersion=0.11.0
 DefaultDirName={localappdata}\Programs\GNOME-Designer
 DefaultGroupName=GNOME-Designer
 PrivilegesRequired=lowest

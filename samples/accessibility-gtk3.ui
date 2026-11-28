@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk+" version="3.24"/>
+  <object class="GtkWindow" id="window">
+    <child>
+      <object class="GtkBox" id="content">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <property name="margin">16</property>
+        <child>
+          <object class="GtkButton" id="save">
+            <property name="label">Save</property>
+            <child internal-child="accessible">
+              <object class="AtkObject" id="save_accessible">
+                <property name="accessible-name" translatable="yes">Save document</property>
+                <property name="accessible-description">Save the sample document</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkEntry" id="entry">
+            <child internal-child="accessible">
+              <object class="AtkObject" id="entry_accessible">
+                <property name="accessible-name">Document name</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="status">
+            <property name="label">Ready to save</property>
+            <style><class name="quality-status"/></style>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>

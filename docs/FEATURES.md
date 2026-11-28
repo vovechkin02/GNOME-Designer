@@ -1,6 +1,6 @@
-# GNOME-Designer 0.10.0 feature coverage
+# GNOME-Designer 0.11.0 feature coverage
 
-Source inventory, not runtime qualification. Existing 0.9.0 functionality is retained; this pass extends GTK CSS cascade inspection and source provenance. See VERIFICATION.md for actual checks.
+Source inventory, not runtime qualification. Existing 0.10.0 functionality is retained; this pass adds accessibility and display quality review. See VERIFICATION.md for actual checks.
 
 | Area | Current implementation | Remaining limitations |
 |---|---|---|
@@ -15,7 +15,8 @@ Source inventory, not runtime qualification. Existing 0.9.0 functionality is ret
 | Desktop | Integrated native screenshot canvas, synchronized St/Clutter actor tree, geometry selection, native metrics, live unsaved CSS overlays, actor-based selector editor, native stock scene controls, opt-in pointer interaction, trusted extension loading, capture export and supervised private profile | Native runtime not qualified; geometry hit testing is approximate, keyboard/IME forwarding, full Shell theme replacement, extension-specific scene adapters, VM/GDM/lock-screen preview now uses a separate libvirt canvas (below) |
 | System appearance | Libvirt/QEMU live console captures, PNG export, session status, explicit guest GDM restart, lock and wake, bound CSS source edits, configured guest CSS/GResource staging, original backup, restore and rollback lease | Provisioned QEMU guest required; no guest actor inspector, full keyboard/pointer forwarding, hypervisor management, automatic asset transfer or native guest CSS validation; runtime not qualified |
 | Assets | SVG Designer with native librsvg preview, shape and path drawing, transformed geometry selection, anchors and Bézier controls, arc parameters, segment splitting, path extension, move/resize/rotate, copy/duplicate with local ID reconciliation, group/reorder, snap, zoom/pan, undo, PNG export, image/font viewing | CSS-computed geometry, complex nested viewports, text and gradient authoring, Boolean paths, multi-object selection, freehand drawing, advanced path tools, exact clip/mask hit testing, editable resource manifests; Windows runtime unqualified |
-| Visual QA | Manual baselines/heatmaps; automated manifest suite, explicit baseline update, failure exit codes, differences and reports | Native screenshot suites still require target-runtime execution; comprehensive accessibility/contrast/AT-SPI testing remains incomplete |
+| Visual QA | Manual baselines/heatmaps; automated manifest suite, explicit baseline update, failure exit codes, differences and reports | Native screenshot suites still require target-runtime execution; actual screen-reader/AT-SPI testing and fractional compositor scaling remain incomplete |
+| Accessibility and display quality | GTK3 ATK and GTK4 role/source hints; editable names, descriptions, single labeling relations; focus overlay and observed focus trace; conservative contrast and Pango text-fit review, source-only checks, JSON export, integer device scaling, text DPI, high contrast and four-way comparison; manifest quality gates | GTK4 resolved names and AT-SPI tree, actual focus indicator contrast, complex text markup, pixel-based contrast, compositor fractional scale, Shell/GDM accessibility and native Windows qualification remain outstanding |
 | Packaging | .NET 11 version metadata, publish script, installer definition, CI, screenshot suite packaged with Windows app | No compiled Windows binaries or installer supplied |
 
 ## Implementation boundaries

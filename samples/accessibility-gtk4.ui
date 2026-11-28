@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkWindow" id="window">
+    <child>
+      <object class="GtkBox" id="content">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <property name="margin-top">16</property><property name="margin-bottom">16</property>
+        <property name="margin-start">16</property><property name="margin-end">16</property>
+        <child>
+          <object class="GtkButton" id="save">
+            <property name="label">Save</property>
+            <accessibility>
+              <property name="label" translatable="yes">Save document</property>
+              <property name="description">Save the sample document</property>
+            </accessibility>
+          </object>
+        </child>
+        <child>
+          <object class="GtkEntry" id="entry">
+            <accessibility><property name="label">Document name</property></accessibility>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="status">
+            <property name="label">Ready to save</property>
+            <style><class name="quality-status"/></style>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>
