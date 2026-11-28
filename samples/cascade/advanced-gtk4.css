@@ -1,0 +1,11 @@
+/* GTK 4.16+: load after advanced.css. */
+:root {
+    --designer-accent: #6366f1;
+    --designer-alias: var(--designer-accent);
+}
+button {
+    --designer-accent: #2563eb;
+    color: var(--designer-alias);
+    border-left-color: var(--designer-accent);
+    background-color: var(--designer-missing, #f5f5f5);
+}

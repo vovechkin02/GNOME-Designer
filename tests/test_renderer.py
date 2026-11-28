@@ -27,19 +27,22 @@ class RendererTest(unittest.TestCase):
             self.assertTrue(any(p['name'] == 'label' for p in button['properties']))
             xml = '<interface><object class="GtkWindow" id="window"><child><object class="GtkButton" id="button"><property name="label">Preview</property><signal name="clicked" handler="not_a_real_handler"/></object></child></object></interface>'
             result = request({'method': 'render', 'xml': xml, 'width': 320, 'height': 240,
-                              'styles': [{'path': '', 'text': 'button {color: #6366f1;}'}]})
+                              'styles': [{'path': '', 'text': '@define-color designer_accent #6366f1; button {color: @designer_accent;}'}]})
             self.assertTrue(base64.b64decode(result['png']).startswith(b'\x89PNG'))
             self.assertTrue(any(widget['key'] == 'n1' for widget in result['widgets']))
             button_bounds = next(w for w in result['widgets'] if w['key'] == 'n1')
             self.assertEqual(button_bounds['parentKey'], 'n0')
             self.assertEqual(button_bounds['ancestry'][0]['name'], 'button')
             self.assertIn('padding-top', button_bounds['computedStyle'])
-            dump = request({'method': 'inspect-css', 'key': 'n1', 'recursive': True})
+            dump = request({'method': 'inspect-css', 'key': 'n1', 'recursive': True, 'colorNames': ['designer_accent']})
             self.assertIn('button', dump['text'])
             self.assertEqual(dump['gtkVersion'], toolkit)
             self.assertEqual(dump['ancestry'][0]['name'], 'button')
             self.assertIn('color', dump['computed'])
             self.assertIn('provenance', dump)
+            self.assertIn('gtkMinor', dump)
+            self.assertTrue(any(node['node']['name'] == 'button' for node in dump['nodes']), dump.get('nodeWarning'))
+            self.assertIn('designer_accent', dump['namedColors'])
             if toolkit == 3:
                 self.assertTrue(any(item['property'] == 'color' and item['staged'] for item in dump['provenance']))
             result = request({'method': 'render', 'xml': xml, 'width': 320, 'height': 240,

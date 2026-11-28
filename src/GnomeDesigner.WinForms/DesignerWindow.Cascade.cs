@@ -69,11 +69,11 @@ internal sealed partial class DesignerWindow
         if (geometry == null) return;
         try
         {
-            var native = await renderer.RequestAsync<NativeCssDump>(new { method = "inspect-css", key = selected, recursive = true });
+            var native = await renderer.RequestAsync<NativeCssDump>(new { method = "inspect-css", key = selected, recursive = true, colorNames = sourceIndex.NamedColorNames.Take(512).ToArray() });
             if (IsDisposed || revision != version || current != selectedDocument || selection != selected || rendering) return;
             var ancestry = native.Ancestry ?? geometry.Ancestry ?? [];
             if (ancestry.Length == 0) { Log("No native widget ancestry is available."); return; }
-            var result = CssCascade.Resolve(sourceIndex, ancestry, native.GtkVersion == 0 ? toolkit.SelectedIndex == 1 ? 3 : 4 : native.GtkVersion);
+            var result = CssCascade.Resolve(sourceIndex, ancestry, native.GtkVersion == 0 ? toolkit.SelectedIndex == 1 ? 3 : 4 : native.GtkVersion, native.GtkVersion == 0 ? 18 : native.GtkMinor);
             using var inspector = new CascadeInspectorWindow(result, sourceIndex, native, geometry, frame!.Warnings);
             if (inspector.ShowDialog(this) != DialogResult.OK || inspector.SelectedCandidate == null && inspector.SelectedNative == null) return;
             if (inspector.SelectedCandidate is { } candidate)
@@ -85,14 +85,9 @@ internal sealed partial class DesignerWindow
             else if (inspector.SelectedNative is { } location && CascadeInspectorWindow.FindNativePath(sourceIndex, location) is { } path)
             {
                 var source = OpenInspectedSource(path, sourceIndex.Sources[path]);
-                // Native columns are byte offsets in staged text; only line navigation is safe.
-                var offset = 0;
-                for (var line = 1; line < location.Line && offset < source.Text.Length; line++)
-                {
-                    var next = source.Text.IndexOf('\n', offset);
-                    offset = next < 0 ? source.Text.Length : next + 1;
-                }
-                NavigateCssOffset(source, offset, 0);
+                var mapped = NativeCssLocation.Map(source.Text, location);
+                if (!mapped.Exact) Log("Native source line differs from the indexed source; navigating to line start.");
+                NavigateCssOffset(source, mapped.Offset, mapped.Length);
             }
         }
         catch (Exception e) { if (!IsDisposed) Log("CSS cascade: " + e.Message); }

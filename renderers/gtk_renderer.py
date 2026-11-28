@@ -13,6 +13,7 @@ from pathlib import Path
 
 import gi
 from css_staging import stage_css
+from css_nodes import parse_nodes
 from native_controls import NativeRegistry, sample_pixels
 from layout_metadata import grid_evidence, child_metadata
 from preview_quality import validate_scale, physical_size, physical_point, png_dimensions
@@ -481,7 +482,7 @@ class Renderer:
                   ('SELECTED', 'selected'), ('BACKDROP', 'backdrop'), ('LINK', 'link'),
                   ('VISITED', 'visited'), ('INCONSISTENT', 'indeterminate'),
                   ('FOCUS_VISIBLE', 'focus-visible'), ('FOCUS_WITHIN', 'focus-within'),
-                  ('DIR_LTR', 'dir(ltr)'), ('DIR_RTL', 'dir(rtl)')]
+                  ('DIR_LTR', 'dir(ltr)'), ('DIR_RTL', 'dir(rtl)'), ('DROP_ACTIVE', 'drop(active)')]
                   if flags & getattr(Gtk.StateFlags, flag, 0)]
         return {'name': name, 'id': widget.get_name(), 'classes': classes, 'states': states, 'extendedStates': hasattr(Gtk.StateFlags, 'FOCUS_VISIBLE') and hasattr(Gtk.StateFlags, 'FOCUS_WITHIN')}
 
@@ -522,7 +523,7 @@ class Renderer:
                 method = getattr(context, 'get_' + name)
                 box = method() if GTK4 else method(flags)
                 for side in ('top', 'right', 'bottom', 'left'):
-                    result[f'{name}-{side}'] = str(getattr(box, side)) + 'px'
+                    result[f'{name}-{side}' + ('-width' if name == 'border' else '')] = str(getattr(box, side)) + 'px'
             except (AttributeError, TypeError, RuntimeError):
                 continue
         if not GTK4:
@@ -692,7 +693,7 @@ class Renderer:
                             'focusKey': self.focused_key(), 'gtkVersion': int(args.gtk), 'dpi': Gtk.Settings.get_default().get_property('gtk-xft-dpi') / 1024, 'baseDpi': self.base_dpi / 1024}}
 
     def inspect_css(self, request):
-        """Return GTK's own diagnostic node tree with style values, without parsing its unstable format."""
+        """Return native values plus a guarded, node-only diagnostic tree snapshot."""
         identifier = self.objects.get(request.get('key'))
         widget = self.builder.get_object(identifier) if identifier and self.builder else None
         if not isinstance(widget, Gtk.Widget):
@@ -702,11 +703,17 @@ class Renderer:
         if request.get('recursive', True):
             flags |= Gtk.StyleContextPrintFlags.RECURSE
         provenance = []
+        source_lines = {}
         if not GTK4:
             # GTK3 publicly exposes the section of a computed longhand. GTK4 does not.
             properties = ['color', 'background-color', 'background-image', 'opacity', 'font-family',
                           'font-size', 'font-weight', 'font-style', 'min-width', 'min-height',
-                          'outline-color', 'outline-width', 'box-shadow', 'text-shadow']
+                          'outline-color', 'outline-width', 'outline-style', 'box-shadow', 'text-shadow',
+                          'background-repeat', 'background-position', 'background-size', 'background-clip', 'background-origin',
+                          'border-image-source', 'border-image-slice', 'border-image-width', 'border-image-repeat',
+                          'text-decoration-line', 'text-decoration-style', 'text-decoration-color',
+                          'transition-property', 'transition-duration', 'transition-delay', 'transition-timing-function']
+            properties += ['border-' + corner + '-radius' for corner in ('top-left', 'top-right', 'bottom-right', 'bottom-left')]
             properties += [f'{name}-{side}' for name in ('margin', 'padding')
                            for side in ('top', 'right', 'bottom', 'left')]
             properties += [f'border-{side}-{name}' for side in ('top', 'right', 'bottom', 'left')
@@ -720,7 +727,21 @@ class Renderer:
                     path = file.get_path() if file is not None else None
                     uri = file.get_uri() if file is not None else ''
                     mapped = self.css_source_paths.get(path)
+                    line_text = end_text = None
+                    end_line = section.get_end_line() + 1
+                    end_column = section.get_end_position() + 1
+                    if path:
+                        try:
+                            if path not in source_lines:
+                                source_lines[path] = Path(path).read_text(encoding='utf-8').split('\n') if Path(path).stat().st_size <= 4 * 1024 * 1024 else []
+                            lines = source_lines[path]
+                            line_text = lines[section.get_start_line()]
+                            end_text = lines[end_line - 1]
+                        except (OSError, UnicodeError, IndexError):
+                            pass
                     provenance.append({'property': name, 'path': mapped or path or uri,
+                                       'endLine': end_line, 'endColumn': end_column,
+                                       'lineText': line_text, 'endLineText': end_text,
                                        'line': section.get_start_line() + 1,
                                        'column': section.get_start_position() + 1,
                                        'staged': mapped is not None})
@@ -730,7 +751,29 @@ class Renderer:
         computed['color'] = (context.get_color() if GTK4 else context.get_color(widget.get_state_flags())).to_string()
         description = widget.get_pango_context().get_font_description()
         computed['font (Pango context)'] = description.to_string() if description else ''
+        root = widget
+        while root.get_parent() is not None:
+            root = root.get_parent()
+        nodes, node_warning = [], ''
+        try:
+            raw = root.get_style_context().to_string(Gtk.StyleContextPrintFlags.RECURSE)
+            nodes = parse_nodes(raw, 4 if GTK4 else 3)
+        except (ValueError, RuntimeError, TypeError, AttributeError) as error:
+            node_warning = str(error)
+        # Read native named colors from the selected widget's context, not from a guessed provider.
+        colors = {}
+        for name in request.get('colorNames', [])[:512]:
+            if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]*', name):
+                continue
+            try:
+                found, rgba = context.lookup_color(name)
+                if found:
+                    colors[name] = rgba.to_string()
+            except (AttributeError, TypeError, RuntimeError):
+                continue
         return {'text': context.to_string(flags), 'provenance': provenance,
+                'nodes': nodes, 'nodeWarning': node_warning, 'namedColors': colors,
+                'gtkMinor': Gtk.get_minor_version(),
                 'ancestry': self.css_ancestry(widget, siblings=True),
                 'computed': computed, 'gtkVersion': 4 if GTK4 else 3}
 

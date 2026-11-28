@@ -6,6 +6,8 @@ public sealed record CssProviderSource(string Path, string Text, int Priority = 
 public sealed record CssLocation(string Path, int Line, int Column, int Offset, int Length);
 public sealed record CssSourceRule(CssProviderSource Provider, int ProviderOrder, string Path, string Text, StyleRule Rule, int Order, string ImportChain, bool Conditional);
 
+public sealed record CssNamedColor(CssProviderSource Provider, int ProviderOrder, ThemeTokenOccurrence Definition, int Order);
+
 /// <summary>Captures the loaded entry sheets and local imports in provider/source order.</summary>
 public sealed class CssSourceIndex
 {
@@ -13,6 +15,10 @@ public sealed class CssSourceIndex
     private readonly List<CssSourceRule> rules = [];
     private readonly List<string> warnings = [];
     private int visits;
+    private readonly List<CssNamedColor> namedColors = [];
+    public IReadOnlyList<CssNamedColor> NamedColors => namedColors;
+    private readonly HashSet<string> namedColorNames = new(StringComparer.Ordinal);
+    public IReadOnlyList<string> NamedColorNames => namedColorNames.Order(StringComparer.Ordinal).ToArray();
     private readonly Dictionary<string, string> sources = new(ThemeTokenGraph.PathComparer);
     public IReadOnlyList<CssSourceRule> Rules => rules;
     public IReadOnlyList<string> Warnings => warnings;
@@ -39,10 +45,19 @@ public sealed class CssSourceIndex
         try
         {
             var sheet = new Stylesheet(source);
-            var items = sheet.Rules.Select(r => (Offset: r.Start, Rule: (StyleRule?)r, Import: (string?)null))
-                .Concat(sheet.TopLevelImports.Select(i => (i.Offset, Rule: (StyleRule?)null, Import: (string?)i.Statement))).OrderBy(i => i.Offset);
+            var tokens = new ThemeTokenScanner(new ThemeTokenFile(path, text)).Occurrences;
+            foreach (var token in tokens.Where(o => o.Key.Kind == ThemeTokenKind.GtkColor)) namedColorNames.Add(token.Key.Name);
+            var definitions = tokens.Where(o => o.IsDefinition && o.Key.Kind == ThemeTokenKind.GtkColor && o.Context == "Top level");
+            var items = sheet.Rules.Select(r => (Offset: r.Start, Rule: (StyleRule?)r, Import: (string?)null, Color: (ThemeTokenOccurrence?)null))
+                .Concat(sheet.TopLevelImports.Select(i => (i.Offset, Rule: (StyleRule?)null, Import: (string?)i.Statement, Color: (ThemeTokenOccurrence?)null)))
+                .Concat(definitions.Select(d => (d.Start, Rule: (StyleRule?)null, Import: (string?)null, Color: (ThemeTokenOccurrence?)d))).OrderBy(i => i.Offset);
             foreach (var item in items)
             {
+                if (item.Color is { } color)
+                {
+                    if (!conditional) namedColors.Add(new(provider, index, color, namedColors.Count));
+                    continue;
+                }
                 if (item.Rule is { } rule)
                 {
                     if (rule.Context?.Any(c => c.StartsWith("@keyframes", StringComparison.OrdinalIgnoreCase)) == true) continue;

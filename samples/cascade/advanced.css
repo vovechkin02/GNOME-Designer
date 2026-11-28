@@ -1,0 +1,12 @@
+/* GTK3 and GTK4: select internal CSS nodes using the cascade inspector. */
+@define-color designer_accent #6366f1;
+@define-color designer_border @designer_accent;
+button:not(.destructive-action):not(:disabled) {
+    color: @designer_accent;
+    border: 2px solid @designer_border;
+    border-left-width: 4px;
+    border-radius: 4px 8px / 8px 4px;
+    transition: color 128ms ease-in, opacity 256ms ease-out 40ms;
+}
+button > label { color: currentColor; }
+scale trough > slider { background: @designer_accent; }

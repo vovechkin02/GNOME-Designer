@@ -18,9 +18,10 @@ public static class CssCascade
     private static readonly string[] Sides = ["top", "right", "bottom", "left"];
     private static readonly string[] Corners = ["top-left", "top-right", "bottom-right", "bottom-left"];
     private static readonly Regex SimpleLength = new(@"^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[A-Za-z%]+)?|inherit|initial|unset)$", RegexOptions.CultureInvariant);
+    private static readonly HashSet<string> BorderStyles = new(StringComparer.Ordinal) { "none", "hidden", "solid", "dotted", "dashed", "double", "groove", "ridge", "inset", "outset" };
     private static readonly Regex Importance = new(@"!\s*important\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    public static CascadeResult Resolve(CssSourceIndex index, IReadOnlyList<CssNode> ancestry, int gtkVersion)
+    public static CascadeResult Resolve(CssSourceIndex index, IReadOnlyList<CssNode> ancestry, int gtkVersion, int gtkMinor = 18)
     {
         var warnings = new HashSet<string>(index.Warnings, StringComparer.Ordinal);
         var candidates = new List<CascadeDeclaration>();
@@ -36,17 +37,17 @@ public static class CssCascade
                 }
                 for (var depth = 0; depth < ancestry.Count; depth++)
                 {
-                    var match = parsed.Match(ancestry, depth);
+                    var match = parsed.Match(ancestry, depth, gtkVersion);
                     if (match == CssMatch.No) continue;
                     foreach (var declaration in source.Rule.Declarations)
                     {
                         var important = Importance.IsMatch(declaration.Value);
                         if (important) warnings.Add($"!important is not modeled as browser CSS precedence: {source.Path}");
-                        if (gtkVersion == 3 && declaration.Name.StartsWith("--", StringComparison.Ordinal)) warnings.Add("GTK3 does not support CSS custom properties.");
+                        if ((gtkVersion == 3 || gtkMinor < 16) && declaration.Name.StartsWith("--", StringComparison.Ordinal)) warnings.Add("This GTK version does not support CSS custom properties.");
                         foreach (var (property, value, shorthand, uncertain) in Expand(declaration))
                         {
                             candidates.Add(new(source, declaration, selector, parsed.Specificity, depth, property, value,
-                                source.Conditional || match == CssMatch.Unknown || important || uncertain || gtkVersion == 3 && property.StartsWith("--", StringComparison.Ordinal), shorthand));
+                                source.Conditional || match == CssMatch.Unknown || important || uncertain || (gtkVersion == 3 || gtkMinor < 16) && (property.StartsWith("--", StringComparison.Ordinal) || value.Contains("var(", StringComparison.Ordinal)), shorthand));
                         }
                     }
                 }
@@ -113,7 +114,9 @@ public static class CssCascade
             "margin" or "padding" => Sides.Select(s => name + "-" + s).ToArray(),
             "border-width" or "border-style" or "border-color" => Sides.Select(s => "border-" + s + "-" + name[7..]).ToArray(),
             "border-radius" => Corners.Select(c => "border-" + c + "-radius").ToArray(),
-            "border" => Sides.SelectMany(s => new[] { "border-" + s + "-width", "border-" + s + "-style", "border-" + s + "-color" }).ToArray(),
+            "border" => [.. Sides.SelectMany(s => new[] { "border-" + s + "-width", "border-" + s + "-style", "border-" + s + "-color" }), "border-image-source", "border-image-slice", "border-image-width", "border-image-repeat"],
+            "border-image" => ["border-image-source", "border-image-slice", "border-image-width", "border-image-repeat"],
+            "text-decoration" => ["text-decoration-line", "text-decoration-style", "text-decoration-color"],
             "border-top" or "border-bottom" or "border-left" or "border-right" => [name + "-width", name + "-style", name + "-color"],
             "background" => ["background-color", "background-image", "background-repeat", "background-position", "background-size", "background-clip", "background-origin"],
             "font" => ["font-family", "font-size", "font-style", "font-weight", "font-variant", "font-stretch"],
@@ -123,14 +126,95 @@ public static class CssCascade
             _ => []
         };
         if (targets.Length == 0) { yield return (name, value, false, name == "all"); yield break; }
-        var values = Regex.Split(value.Trim(), @"\s+");
+        var values = CssValueSyntax.Split(value);
         var keyword = value.Trim() is "inherit" or "initial" or "unset";
-        var simple = targets.Length == 4 && (name is "margin" or "padding" or "border-width" or "border-radius") && values.Length is >= 1 and <= 4 && values.All(v => SimpleLength.IsMatch(v));
+        var expanded = keyword ? targets.Select(_ => value.Trim()).ToArray() : ExpandSupported(name, value, values, targets.Length);
         for (var i = 0; i < targets.Length; i++)
+            yield return (targets[i], expanded == null ? value : expanded[i], true, expanded == null);
+    }
+
+    private static string[]? ExpandSupported(string name, string value, string[]? values, int count)
+    {
+        if (values == null || values.Length == 0) return null;
+        bool Length(string v) => SimpleLength.IsMatch(v) && v is not ("inherit" or "initial" or "unset");
+        if (name == "border-radius")
         {
-            var at = values.Length switch { 1 => 0, 2 => i % 2, 3 => i == 3 ? 1 : i, _ => i };
-            yield return (targets[i], keyword ? value.Trim() : simple ? values[at] : value, true, !keyword && !simple);
+            var axes = CssValueSyntax.Split(value, '/');
+            if (axes == null || axes.Length is < 1 or > 2) return null;
+            var horizontal = CssValueSyntax.Split(axes[0]);
+            var vertical = axes.Length == 1 ? horizontal : CssValueSyntax.Split(axes[1]);
+            if (horizontal == null || vertical == null || horizontal.Length is < 1 or > 4 || vertical.Length is < 1 or > 4 || !horizontal.All(Length) || !vertical.All(Length)) return null;
+            var h = CssValueSyntax.Four(horizontal);
+            var v = CssValueSyntax.Four(vertical);
+            return h.Zip(v, (a, b) => a == b ? a : a + " " + b).ToArray();
         }
+        if (values.Length <= 4 && (name switch
+        {
+            "margin" or "padding" or "border-width" => values.All(Length),
+            "border-color" => values.All(CssValueSyntax.IsColor),
+            "border-style" => values.All(BorderStyles.Contains),
+            _ => false
+        })) return CssValueSyntax.Four(values);
+        if (name is "border" or "border-top" or "border-right" or "border-bottom" or "border-left" or "outline")
+        {
+            string? width = null, style = null, color = null;
+            foreach (var token in values)
+            {
+                if (Length(token) && width == null) width = token;
+                else if (BorderStyles.Contains(token) && style == null) style = token;
+                else if (CssValueSyntax.IsColor(token) && color == null) color = token;
+                else return null;
+            }
+            // Omitted longhands reset to their GTK initial values, not a guessed pixel value.
+            var sides = Enumerable.Range(0, name == "border" ? 4 : 1).SelectMany(_ => new[] { width ?? "initial", style ?? "initial", color ?? "initial" });
+            return name == "border" ? [.. sides, "initial", "initial", "initial", "initial"] : sides.ToArray();
+        }
+        if (name == "text-decoration")
+        {
+            string? line = null, style = null, color = null;
+            foreach (var token in values)
+            {
+                if ((token is "none" or "underline" or "overline" or "line-through") && line == null) line = token;
+                else if ((token is "solid" or "double" or "dotted" or "dashed" or "wavy") && style == null) style = token;
+                else if (CssValueSyntax.IsColor(token) && color == null) color = token;
+                else return null;
+            }
+            return [line ?? "initial", style ?? "initial", color ?? "initial"];
+        }
+        if (name == "transition")
+        {
+            var groups = CssValueSyntax.Split(value, ',');
+            if (groups == null || groups.Length == 0) return null;
+            var properties = new List<string>(); var durations = new List<string>();
+            var delays = new List<string>(); var timing = new List<string>();
+            foreach (var group in groups)
+            {
+                var tokens = CssValueSyntax.Split(group);
+                if (tokens == null || tokens.Length == 0) return null;
+                string? property = null, duration = null, delay = null, curve = null;
+                foreach (var token in tokens)
+                {
+                    if (Regex.IsMatch(token, @"\A[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:ms|s)\z"))
+                    {
+                        if (duration == null && !token.StartsWith('-')) duration = token;
+                        else if (duration != null && delay == null) delay = token;
+                        else return null;
+                    }
+                    else if ((token is "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out" or "step-start" or "step-end") || Regex.IsMatch(token, @"\A(?:cubic-bezier|steps)\(.+\)\z"))
+                    {
+                        if (curve != null) return null;
+                        curve = token;
+                    }
+                    else if (Regex.IsMatch(token, @"\A[A-Za-z_][\w-]*\z") && property == null && token is not ("initial" or "inherit" or "unset")) property = token;
+                    else return null;
+                }
+                properties.Add(property ?? "all"); durations.Add(duration ?? "0s"); delays.Add(delay ?? "0s"); timing.Add(curve ?? "ease");
+            }
+            return new[] { properties, durations, delays, timing }.Select(list => string.Join(", ", list)).ToArray();
+        }
+        if (name == "background" && values.Length == 1 && CssValueSyntax.IsColor(values[0]))
+            return [values[0], .. Enumerable.Repeat("initial", count - 1)];
+        return null;
     }
 
     /// <summary>Applies a precise declaration edit only against the inspected source revision.</summary>

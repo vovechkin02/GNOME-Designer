@@ -64,7 +64,7 @@ internal static class CssCascadeTests
 
     public static void ShorthandOrder()
     {
-        var result = Resolve("button {padding: 2px 4px 8px; padding-left: 16px; background: red; background-color: blue; border-width: 1px 2px;}");
+        var result = Resolve("button {padding: 2px 4px 8px; padding-left: 16px; background: linear-gradient(red, blue); background-color: blue; border-width: 1px 2px;}");
         Require(Leading(result, "padding-top").Candidate.Value == "2px" && Leading(result, "padding-right").Candidate.Value == "4px" && Leading(result, "padding-bottom").Candidate.Value == "8px" && Leading(result, "padding-left").Candidate.Value == "16px", "Box shorthand expansion or override failed.");
         Require(Leading(result, "border-left-width").Candidate.Value == "2px", "Border shorthand expansion failed.");
         Require(result.Rows.Any(r => r.Candidate.Property == "background-color" && r.Candidate.Shorthand && r.Status == CascadeStatus.Uncertain), "Complex shorthand falsely resolved.");
@@ -72,7 +72,7 @@ internal static class CssCascadeTests
 
     public static void UnsupportedAndConditional()
     {
-        var result = Resolve("button {color: red;} @media (test) {button {color: blue;}} button:not(.primary) {color: green;} button[data-x] {color: white;} button {color: black !important;} @keyframes pulse {from {color: orange;}}");
+        var result = Resolve("button {color: red;} @media (test) {button {color: blue;}} button:not(.primary:hover) {color: green;} button[data-x] {color: white;} button {color: black !important;} @keyframes pulse {from {color: orange;}}");
         Require(Leading(result, "color").Candidate.Value == "red", "Unsupported syntax incorrectly won.");
         Require(result.Rows.Count(r => r.Status == CascadeStatus.Uncertain) == 3, "Conditional/unsupported candidates must be uncertain.");
         Require(result.Warnings.Any(w => w.Contains("Unsupported selector")) && result.Warnings.Any(w => w.Contains("!important")), "Unsupported diagnostics missing.");

@@ -1,4 +1,4 @@
-# GNOME-Designer 0.14.0
+# GNOME-Designer 0.15.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,15 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.14.0
+## New in 0.15.0
+
+- **Advanced cascade:** GTK single-simple-selector negation, specificity, directional state matching and bounded selector traversal. Invalid compound negation remains uncertain.
+- **Native CSS nodes:** guarded decoding of the native node-only diagnostic tree, selectable internal nodes, visibility-aware sibling positions and separate widget evidence.
+- **Shorthands:** border and outline components, border-image resets, color/style lists, elliptical radii, simple background colors, text decoration and transition lists. Complex forms remain uncertain.
+- **Value resolution:** source-level GTK color aliases, scoped GTK 4.16+ custom property aliases, nested fallback expressions and currentColor tracing. Native named-color lookup is displayed separately.
+- **Provenance:** exact UTF-8 section-column navigation when native line evidence matches the original source; safe line fallback after staging changes. Four new independent/native tests and eight new C# cases. See [CSS cascade](docs/CSS-CASCADE.md).
+
+## Previously in 0.14.0
 
 - **Specialized containers:** GTK3/GTK4 Frame and Expander label/content slots, GTK4 MenuButton popover/content, Notebook action slots, Assistant page metadata, legacy HBox/VBox packing, AdwFlap slots, AdwCarousel and AdwWrapBox sequence editing, AdwBreakpointBin content and GtkTreeExpander child support.
 - **Native grid placement:** GTK3/GTK4 workers return native attachment coordinates, fill alignment, direction, homogeneity and spacing. The canvas suggests cells from native allocations, including empty intersections, unequal tracks and RTL. Ambiguous axes fall back to the logical editor.

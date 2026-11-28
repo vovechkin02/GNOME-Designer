@@ -18,13 +18,13 @@ public readonly record struct CssSpecificity(int Ids, int Classes, int Types) : 
 
 internal enum CssMatch { No, Yes, Unknown }
 
-/// <summary>Matches a supported GTK selector against a widget-tree approximation of the CSS tree.</summary>
+/// <summary>Matches a supported GTK selector against supplied widget or diagnostic CSS node ancestry.</summary>
 internal sealed class CssSelector
 {
-    private static readonly Regex Compound = new(@"\G(?<type>[A-Za-z_][\w-]*|\*)?(?<parts>(?:[.#][\w-]+|:[\w-]+(?:\([^()]*\))?)*)", RegexOptions.CultureInvariant);
-    private static readonly Regex Part = new(@"[.#][\w-]+|:[\w-]+(?:\([^()]*\))?", RegexOptions.CultureInvariant);
+    private static readonly Regex Compound = new(@"\G(?<type>[A-Za-z_][\w-]*|\*)?(?<parts>(?:[.#][\w-]+|:[\w-]+(?:\((?:[^()]|\([^()]*\))*\))?)*)", RegexOptions.CultureInvariant);
+    private static readonly Regex Part = new(@"[.#][\w-]+|:[\w-]+(?:\((?:[^()]|\([^()]*\))*\))?", RegexOptions.CultureInvariant);
     private static readonly Regex Nth = new(@"^(?<a>[+-]?\d*)n(?<b>[+-]\d+)?$", RegexOptions.CultureInvariant);
-    private static readonly HashSet<string> States = new(StringComparer.Ordinal) { "hover", "active", "focus", "disabled", "checked", "selected", "backdrop", "link", "visited", "indeterminate", "inconsistent", "focus-visible", "focus-within", "dir(ltr)", "dir(rtl)" };
+    private static readonly HashSet<string> States = new(StringComparer.Ordinal) { "hover", "active", "focus", "disabled", "checked", "selected", "backdrop", "link", "visited", "indeterminate", "inconsistent", "focus-visible", "focus-within", "dir(ltr)", "dir(rtl)", "drop(active)" };
     private readonly List<(string Type, string[] Parts)> compounds = [];
     private readonly List<char> combinators = [];
     public CssSpecificity Specificity { get; private set; }
@@ -37,12 +37,20 @@ internal sealed class CssSelector
         var ids = 0; var classes = 0; var types = 0;
         while (i < text.Length)
         {
+            if (result.compounds.Count >= 64) return null;
             var match = Compound.Match(text, i);
             if (!match.Success || match.Length == 0) return null;
             var type = match.Groups["type"].Value;
             var parts = Part.Matches(match.Groups["parts"].Value).Select(p => p.Value).ToArray();
             ids += parts.Count(p => p[0] == '#');
-            classes += parts.Count(p => p[0] != '#');
+            foreach (var part in parts.Where(p => p[0] != '#'))
+            {
+                var inner = Negated(part);
+                if (inner == null) classes++;
+                else if (inner[0] == '#') ids++;
+                else if (inner[0] is '.' or ':') classes++;
+                else if (inner != "*") types++;
+            }
             if (type is not ("" or "*")) types++;
             result.compounds.Add((type, parts));
             i += match.Length;
@@ -63,15 +71,25 @@ internal sealed class CssSelector
         return result;
     }
 
+    // GTK accepts one simple selector inside :not(), not a compound or list.
+    private static string? Negated(string token)
+    {
+        if (!token.StartsWith(":not(", StringComparison.Ordinal) || !token.EndsWith(')')) return null;
+        var inner = token[5..^1].Trim();
+        return Regex.IsMatch(inner, @"\A(?:[A-Za-z_][\w-]*|\*|[.#][\w-]+|:[\w-]+(?:\([^()]*\))?)\z") && !inner.StartsWith(":not", StringComparison.Ordinal) ? inner : null;
+    }
+
     private static CssMatch And(CssMatch a, CssMatch b) => a == CssMatch.No || b == CssMatch.No ? CssMatch.No : a == CssMatch.Unknown || b == CssMatch.Unknown ? CssMatch.Unknown : CssMatch.Yes;
     private static CssMatch Or(CssMatch a, CssMatch b) => a == CssMatch.Yes || b == CssMatch.Yes ? CssMatch.Yes : a == CssMatch.Unknown || b == CssMatch.Unknown ? CssMatch.Unknown : CssMatch.No;
     private static CssMatch Truth(bool value) => value ? CssMatch.Yes : CssMatch.No;
 
-    public CssMatch Match(IReadOnlyList<CssNode> ancestry, int depth)
+    public CssMatch Match(IReadOnlyList<CssNode> ancestry, int depth, int gtkVersion = 4)
     {
+        var remaining = 16384;
         CssMatch Visit(int index, int level, CssNode node)
         {
-            var local = MatchCompound(compounds[index], node, level == ancestry.Count - 1);
+            if (--remaining < 0) return CssMatch.Unknown;
+            var local = MatchCompound(compounds[index], node, level == ancestry.Count - 1, gtkVersion);
             if (local == CssMatch.No || index == 0) return local;
             var relation = combinators[index - 1];
             if (relation == '>') return And(local, level + 1 < ancestry.Count ? Visit(index - 1, level + 1, ancestry[level + 1]) : CssMatch.No);
@@ -94,7 +112,7 @@ internal sealed class CssSelector
         return Visit(compounds.Count - 1, depth, ancestry[depth]);
     }
 
-    private static CssMatch MatchCompound((string Type, string[] Parts) compound, CssNode node, bool root)
+    private static CssMatch MatchCompound((string Type, string[] Parts) compound, CssNode node, bool root, int gtkVersion)
     {
         if (compound.Type is not ("" or "*") && compound.Type != node.Name) return CssMatch.No;
         var match = CssMatch.Yes;
@@ -105,23 +123,37 @@ internal sealed class CssSelector
             {
                 '#' => Truth(node.Id == name),
                 '.' => Truth(node.Classes.Contains(name, StringComparer.Ordinal)),
-                _ => MatchPseudo(name, node, root)
+                _ => MatchPseudo(name, node, root, gtkVersion)
             };
             match = And(match, test);
         }
         return match;
     }
 
-    private static CssMatch MatchPseudo(string name, CssNode node, bool root)
+    private static CssMatch MatchPseudo(string name, CssNode node, bool root, int gtkVersion)
     {
-        if (name == "root") return Truth(root);
+        if (name.StartsWith("dir(", StringComparison.Ordinal) || name.StartsWith("drop(", StringComparison.Ordinal))
+        {
+            var start = name.IndexOf('(');
+            name = name[..(start + 1)] + name[(start + 1)..^1].Trim() + ")";
+        }
+        if (name == "root") return gtkVersion == 4 ? Truth(root) : CssMatch.Unknown;
+        name = name switch { "prelight" when gtkVersion == 3 => "hover", "focused" when gtkVersion == 3 => "focus", "insensitive" when gtkVersion == 3 => "disabled", _ => name };
+        if (name.StartsWith("not(", StringComparison.Ordinal))
+        {
+            var inner = Negated(":" + name);
+            if (inner == null) return CssMatch.Unknown;
+            var parsed = Parse(inner);
+            if (parsed == null || parsed.compounds.Count != 1) return CssMatch.Unknown;
+            return MatchCompound(parsed.compounds[0], node, root, gtkVersion) switch
+            { CssMatch.Yes => CssMatch.No, CssMatch.No => CssMatch.Yes, _ => CssMatch.Unknown };
+        }
         if (States.Contains(name))
         {
             if ((name is "focus-visible" or "focus-within") && !node.ExtendedStates) return CssMatch.Unknown;
             return Truth(node.States.Contains(name == "inconsistent" ? "indeterminate" : name, StringComparer.Ordinal));
         }
-        if (name == "not" || name.StartsWith("not(", StringComparison.Ordinal))
-            return CssMatch.Unknown; // GTK versions differ; do not apply browser specificity rules.
+        
         var position = node.Position;
         var count = node.SiblingCount;
         if (name == "first-child") return position > 0 ? Truth(position == 1) : CssMatch.Unknown;

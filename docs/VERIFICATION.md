@@ -1,4 +1,4 @@
-# Verification checklist — 0.14.0
+# Verification checklist — 0.15.0
 
 ## Verified in source packaging environment
 
@@ -6,7 +6,7 @@ See `STATIC-CHECKS.txt` for the actual checks. Independent tests and native GTK3
 
 ## Windows and WSL acceptance
 
-1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 105 registered core tests pass and the solution builds without errors.
+1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 113 registered core tests pass and the solution builds without errors.
 2. In Debian 13 WSL run `bash tools/install-renderers.sh` and `/usr/bin/python3 tests/test_renderer.py`. Confirm GTK3 and GTK4 capture, widget parent metadata, adapter substitution, disabled state, input, CSS ancestry, computed box metrics and native CSS tree dump.
 3. Launch the app; open the sample gallery; connect GTK4. Follow the 0.8.0 docking acceptance below; verify persisted split proportions and floating bounds. Toggle split view.
 4. Open an actual Majoris XML UI. Ctrl-click siblings, change a common margin, undo, wrap consecutive GtkBox children, drag a toolbox widget between siblings, and inspect the saved XML for preserved signals and resources. Test GtkPaned and GtkCenterBox in GTK4 and GtkPaned in GTK3.
@@ -119,3 +119,11 @@ Record Windows build output, native test results, target toolkit versions and ob
 - In the two specialized sample UIs, add/move label/content and notebook action slots, reject occupied slots, try adding popovers and creating Assistant pages, test undo/save/reopen. Test Carousel and WrapBox order, BreakpointBin content with a preexisting breakpoint and Flap content/sidebar/separator. Test legacy HBox/VBox packing.
 - Drop at an empty grid intersection and inside unequal cells at 100% and 200% native scale, then RTL and at different canvas zooms. Confirm initial suggestion and collision rejection, spacing gaps and non-fill fallback; Alt-drag spans without losing their original size.
 - Register an installed trusted custom layout manager and widget through a GI manifest; use an existing explicit `<layout>` child, verify native manager type/child type and scalar fields, edit within/outside native ranges, try a bound field, change source during preview and confirm stale evidence cannot apply. Verify unsupported manager/property insertion remains XML-only. No actual GTK4 custom library was available in the packaging environment.
+
+## Additional 0.15.0 acceptance
+
+- Run all 113 core cases, including eight new advanced CSS cases; verify negation specificity, hidden siblings, border-image reset, elliptical radii, transitions, variable scope and cycles, named-color import order, and UTF-8 section navigation.
+- Run `xvfb-run -a /usr/bin/python3 tests/test_css_nodes.py` and `xvfb-run -a /usr/bin/python3 tests/test_gtk3_css_cascade.py`.
+- In GTK3 and GTK4, open the cascade sample and load `samples/cascade/advanced.css`. Inspect the native node tree; choose a visible internal label or slider, inspect its matched selector, return to widget mode, and confirm the native values tab still refers to the original widget. Unsupported dump formats must show a diagnostic and leave widget mode usable.
+- In GTK 4.16+, load `advanced-gtk4.css` and compare resolved expressions with native computed values; compare ancestor alias capture, local overrides and fallback. Verify no GTK3/older GTK4 custom-property claims.
+- Confirm native named colors and GTK3 exact same-line section navigation with multibyte characters. A changed or rewritten line must navigate only to the line start. Verify edited source remains undoable and stale source is rejected.

@@ -1,19 +1,22 @@
-GNOME-Designer 0.14.0 packaging checks
+GNOME-Designer 0.15.0 packaging checks
 
-PASS: native GTK3 Builder fixture tests (2/2; includes new label/content, notebook action widgets, Assistant page metadata, unequal grid tracks, six-pixel spacing and actual RTL allocations).
-PASS: independent layout metadata tests (2/2; mocked GTK3/GTK4 child query, fill/direction evidence, scalar property metadata and range filtering).
-PASS: native control tests (9/9; includes new trusted GTK4 layout-manager registration guard; no real Majoris or custom library).
-PASS: native GTK3 accessibility/scale tests (1/1 each at 1x and 2x).
-PASS: preview quality tests (5/5).
+PASS: new CSS diagnostic decoder/native GTK3 tests (4/4): internal nodes, hidden siblings, malformed dump rejection, negated-ID specificity, native named-color precedence, border widths, UTF-8 section positions.
+PASS: GTK3 advanced.css sample loaded successfully and produced the expected native accent color (additional manual smoke check).
 PASS: native GTK3 cascade tests (4/4).
 PASS: CSS staging tests (4/4).
+PASS: native GTK3 Builder fixture tests (2/2).
+PASS: independent layout metadata tests (2/2).
+PASS: native control/manager registry tests (9/9; mocked qualification runner and registry, not installed Majoris libraries).
+PASS: native GTK3 accessibility/scale tests (1/1 each at 1x and 2x).
+PASS: preview quality tests (5/5).
 PASS: Shell supervisor tests (7/7).
 PASS: visual regression tests (2/2).
 PASS: native librsvg tests (2/2).
-PASS: SVG Boolean tests (6/6; native Inkscape and librsvg where required).
+PASS: SVG Boolean tests (6/6).
 PASS: VM integration tests (11 passed, one skipped: GLib GResource CLI tools unavailable).
-Total: 56 passed, 1 skipped (counts the two independent GTK3 scale runs separately).
-PASS: Python AST, JavaScript and shell syntax, XML and JSON parsing, solution and project references.
-PASS: .NET 11 target retained, 0.14.0 version metadata, 105 C# test registrations (8 new specialized layout cases, not executed).
-NOT RUN: .NET 11 build, C# core harness, Windows smoke test, PyGObject renderer protocol, GTK4 fixtures, actual custom layout manager runtime, Majoris native rendering, GNOME Shell and VM runtime.
-Reason: no .NET 11 SDK, Windows desktop, PyGObject, GTK4, Majoris libraries or provisioned GNOME VM in packaging environment.
+Total: 60 passed, 1 skipped (counts two GTK3 scale runs separately; sample smoke check not included).
+PASS: Python AST (26 files), JavaScript (1 file) and shell syntax (5 files), XML (19 files) and JSON (7 files) parsing, solution/project references.
+PASS: .NET 11 target retained, 0.15.0 version metadata, 113 registered C# core test cases (8 new advanced CSS cases, not executed).
+NOT RUN: .NET 11 build, C# core harness, Windows smoke test, PyGObject renderer protocol, GTK4 fixtures/node diagnostics, actual custom layout manager and Majoris native rendering, GNOME Shell and VM runtime.
+Reason: no .NET 11 SDK, Windows desktop, PyGObject, GTK4, installed Majoris libraries or provisioned GNOME VM in packaging environment.
+Limitations: diagnostic node grammar is guarded and may reject future GTK output; native metric/source evidence remains scoped to the selected widget; modeled values are expressions, not computed native values. Complex functions, shorthand variables, and full native GTK4 source provenance remain unresolved.
