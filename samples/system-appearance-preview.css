@@ -1,0 +1,13 @@
+/* Example overlay for the stock GNOME 48 login and unlock scenes.
+ * Select append mode in the guest configuration; adapt selectors for Majoris.
+ */
+#panel.login-screen,
+#panel.unlock-screen {
+    background-color: #24243A;
+    color: #FFFFFF;
+}
+
+.login-dialog,
+.unlock-dialog {
+    color: #FFFFFF;
+}

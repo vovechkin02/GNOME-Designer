@@ -305,10 +305,16 @@ internal sealed partial class DesignerWindow
             throw new InvalidOperationException("Select a native actor first.");
         var selectors = actor.Selectors();
         if (selectors.Length == 0) throw new InvalidOperationException("This actor has no supported CSS class or name. Select a styled ancestor.");
-        using var dialog = new Form { Text = "Edit Shell style — " + actor.Type, Width = 560, Height = 320, StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false };
-        var selector = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        EditShellStyleRule(document, selectors, "Edit Shell style — " + actor.Type, false);
+    }
+
+    /// <summary>Edit a source rule for an actor or manually selected system appearance selector.</summary>
+    private void EditShellStyleRule(SourceDocument document, string[] selectors, string title, bool editableSelector)
+    {
+        using var dialog = new Form { Text = title, Width = 560, Height = 320, StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false };
+        var selector = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = editableSelector ? ComboBoxStyle.DropDown : ComboBoxStyle.DropDownList };
         selector.Items.AddRange(selectors);
-        selector.SelectedIndex = 0;
+        if (selectors.Length > 0) selector.SelectedIndex = 0;
         var property = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDown };
         property.Items.AddRange(new[] { "background-color", "color", "border-color", "border-width", "border-radius", "padding", "margin", "spacing", "min-width", "min-height", "width", "height", "font-family", "font-size", "font-weight", "box-shadow", "text-shadow", "icon-size", "-st-icon-style" });
         property.Text = "background-color";
@@ -334,7 +340,7 @@ internal sealed partial class DesignerWindow
             var rule = new Stylesheet(document).Rules.LastOrDefault(candidate => candidate.Selector == selector.Text && (candidate.Context?.Length ?? 0) == 0);
             value.Text = rule?.Declarations.LastOrDefault(candidate => candidate.Name == property.Text)?.Value ?? "";
         }
-        selector.SelectedIndexChanged += (_, _) => Safe(LoadValue);
+        selector.TextChanged += (_, _) => Safe(LoadValue);
         property.TextChanged += (_, _) => Safe(LoadValue);
         picker.Click += (_, _) =>
         {

@@ -1,4 +1,4 @@
-# Verification checklist — 0.4.0
+# Verification checklist — 0.5.0
 
 ## Verified in source packaging environment
 
@@ -13,7 +13,7 @@ See `STATIC-CHECKS.txt` for the actual checks. Python, shell, JavaScript module,
 5. Load a theme CSS; choose a rule, add a catalog property, use the color/font dialog, inspect candidate styles, and find token references. Verify native parsing diagnostics and compare preview with the GTK inspector. Save and compile an SCSS fixture. Test conservative numeric correction and undo.
 6. Select GtkButton, GtkDropDown and GtkListView in the toolbox and use the state matrix and RTL. Compare toolkit/scheme variants using a widget available in both versions for toolkit comparison. Register a trusted compiled GResource and test a resource-backed image. Load `samples/design-adapters.json` using matching sample class names; confirm a substitution warning and preservation of original source.
 7. Open an SVG, edit basic fill/stroke or geometry and verify the librsvg preview. Save a preview baseline, compare unchanged and changed frames, and review the accessibility warnings.
-8. Follow the additional 0.4.0 Shell acceptance below in a compatible nested GNOME Shell 48 environment. Test GDM reference image viewing separately; no live GDM preview is implemented.
+8. Follow the additional 0.4.0 Shell acceptance below in a compatible nested GNOME Shell 48 environment. Test GDM reference image viewing separately, then follow the 0.5.0 VM acceptance below.
 9. Run `tools/publish.ps1` and optionally compile `packaging/GNOME-Designer.iss` with Inno Setup 6. Test installation on a clean Windows 11 machine; WSL/Debian dependencies remain a prerequisite.
 
 Record Windows build output, native test results, target toolkit versions and observed rendering discrepancies. Do not mark features runtime-qualified based only on static checks.
@@ -33,3 +33,12 @@ Record Windows build output, native test results, target toolkit versions and ob
 - Test scene transitions from overview to applications, calendar and quick settings; confirm the requested scene is visible. Enable Interact, hover and click a panel item, scroll, and disable Interact. Test leaving the canvas during a press; confirm no stuck buttons. Verify stale frames are not interactive. Capture a PNG and confirm it contains the nested desktop, not the Windows host.
 - Select a trusted built Majoris extension for GNOME Shell 48, restart, inspect its actors and style them. Check copied extension and settings remain private to the preview. Verify the regular desktop settings and source files are unchanged. Confirm missing extension dependencies produce diagnostics.
 - Stop, close the bound document, Save As, close the nested window, and exit the Windows application. Confirm the supervisor terminates the nested process and removes its temporary profile. Simulate an interrupted host/heartbeat and verify timeout/cleanup. Test missing Shell, non-48 version, root and missing Wayland diagnostics. A true runtime test is required before shipping.
+
+## Additional 0.5.0 acceptance
+
+- Run `/usr/bin/python3 tests/test_vm_preview.py` in Debian with `libglib2.0-bin` and ImageMagick installed; confirm all 12 tests pass including the real GResource round trip. The packaging environment passed 11 tests, skipped the real resource test (tools absent), and passed the existing seven Shell and two visual suite tests.
+- Provision a snapshot-backed disposable Majoris VM using `VM-PREVIEW.md`. Verify incorrect UUID, missing opt-in config and wrong theme target reject guest operations. Confirm the WSL host theme and source files remain unchanged.
+- Connect through an authenticated libvirt connection. Confirm the capture matches VM display 0 and Status reports the expected guest target and session. Test live refresh, freeze via Live capture, manual capture, PNG export and lost connection diagnostics. Check Windows DPI scaling.
+- Use the example overlay in append mode. Bind an unsaved CSS document, use Edit style, stage it, restart GDM with no unsaved guest work, and visually compare. Stage another revision and verify no accumulation. Test replace mode separately with a complete known-good stylesheet. Test a resource member, confirm unrelated assets survive, and verify the original bundle hash after restore. Test a plain CSS target if used by Majoris.
+- Manually log into a disposable guest account after a fresh GDM restart, invoke Lock screen and Wake, compare the real unlock UI. Check wrong or absent active session diagnostics. Verify a running Shell may retain its old resource after restore; reload it.
+- Verify explicit restore, Disconnect, and expiry after host termination. Test timeout, external change conflict, backup retention, interrupted upload cleanup, guest reboot after lease expiration and recovery from a deliberately malformed stylesheet using a snapshot. Do not mark the GDM workflow qualified without actual VM execution.

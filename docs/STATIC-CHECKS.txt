@@ -1,12 +1,15 @@
-GNOME-Designer 0.4.0 packaging checks
-PASS: Python AST parsing of renderer, supervisor, tools and tests.
+GNOME-Designer 0.5.0 packaging checks
+PASS: Python AST parsing of renderer, VM bridge/helper, supervisor, tools and tests.
 PASS: JSON parsing of manifests and configuration.
 PASS: XML parsing of solution, projects, props and sample UI.
 PASS: Solution and project references resolve.
 PASS: Shell syntax (bash -n).
 PASS: GNOME Shell extension JavaScript module syntax (node --input-type=module --check).
-PASS: Seven independent Shell supervisor tests (relative resource resolution, literal preservation, atomic JSON, trusted extension copying and validation, marked transport cleanup, mocked supervisor staging and termination).
-PASS: Two independent visual suite tests (real ImageMagick comparison and mocked frame/baseline workflow).
+PASS: New workspace initialization, closing hooks and renderer packaging references present (source inspection).
+PASS: 11 independent VM tests (plain CSS transaction, revision replacement, external edits, corrupt backup, interruption, expiry/identity, payload checks, mocked QGA request and chunking, short write, real ImageMagick conversion of mocked framebuffer).
+SKIPPED: 1 real GResource extraction/rebuild test (GLib command-line tools unavailable).
+PASS: 7 existing Shell supervisor tests.
+PASS: 2 existing visual suite tests (real ImageMagick comparison and mocked frame/baseline workflow).
 NOT RUN: .NET 11 compilation and 21 C# core regression tests (SDK unavailable).
 NOT RUN: Native GTK3/GTK4 worker integration tests (PyGObject unavailable).
-NOT RUN: Windows UI, GNOME Shell capture, St stylesheet loading, scene and virtual-pointer runtime, actual Majoris extensions, GDM and VM runtime qualification.
+NOT RUN: Actual Windows UI, libvirt/QEMU guest-agent transport, systemd lease service, native GDM, lock screen, GNOME Shell, actual Majoris extensions or controls (no VM/desktop or target runtime available).

@@ -1,0 +1,6 @@
+[Unit]
+Description=Restore expired GNOME-Designer guest theme preview
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/gnome-designer-vm-guest --expire

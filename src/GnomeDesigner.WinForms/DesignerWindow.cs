@@ -92,6 +92,7 @@ internal sealed partial class DesignerWindow : Form
         assetPage.Controls.Add(assetInfo);
         views.TabPages.Add(assetPage);
         InitializeShellCanvas();
+        InitializeVmCanvas();
         editor.Panel1.Controls.Add(views);
         editor.Panel1.Controls.Add(documents);
         var diagnostics = new TabControl { Dock = DockStyle.Fill };
@@ -153,7 +154,7 @@ internal sealed partial class DesignerWindow : Form
         Group("Edit", Item("Undo", () => current?.Undo(), Keys.Control | Keys.Z), Item("Redo", () => current?.Redo(), Keys.Control | Keys.Y), Item("Duplicate widget", Duplicate), Item("Delete widget", Delete), Item("Move up", () => Move(-1)), Item("Move down", () => Move(1)), Item("Copy widget XML", CopyWidget), Item("Paste widget XML", PasteWidget), Item("Reparent widget", ReparentWidget), Item("Add CSS class / rule", AddClassRule), Item("Wrap selection in horizontal box", () => WrapSelection("horizontal")), Item("Wrap selection in vertical box", () => WrapSelection("vertical")), Item("Unwrap selected box", UnwrapSelection));
         Group("View", Item("Refresh preview", ScheduleRender, Keys.F5), Item("Control gallery", OpenGallery), Item("Preview toolbox control", PreviewControl), Item("Control state matrix", ShowGalleryMatrix), Item("Select preview state", ChooseGalleryState), Item("Toggle RTL preview", () => { rightToLeftPreview = !rightToLeftPreview; ScheduleRender(); }), Item("Zoom in", () => Zoom(.25f)), Item("Zoom out", () => Zoom(-.25f)), Item("Reset zoom", () => { canvas.Zoom = 1; canvas.Invalidate(); }));
         Group("Theme", Item("Load preview stylesheet", LoadStyles), Item("Clear preview styles", () => { styles.Clear(); ScheduleRender(); }), Item("Add CSS rule", AddRule), Item("Add CSS declaration", AddDeclaration), Item("Edit selected color", EditColor), Item("Design system settings", EditDesignRules), Item("Validate open documents", ValidateAll), Item("Validate repository", ValidateProject), Item("Correct current spacing / radius / duration", CorrectDesign), Item("Inspect selected widget style candidates", InspectStyles), Item("Inspect native CSS node tree", () => _ = InspectNativeCssAsync()), Item("Find selected token usages", FindTokenUses), Item("Compile SCSS preview", () => _ = CompileScssAsync()));
-        Group("Tools", Item("Connect GTK renderer", () => _ = ConnectAsync()), Item("Start integrated Shell preview", LaunchShellPreview), Item("Stop Shell preview", StopShellCanvas), Item("Inspect saved Shell actors", InspectShellActors), Item("Open VM / GDM reference capture", OpenReferenceCapture), Item("Shell / GDM preview guidance", ShellHelp));
+        Group("Tools", Item("Connect GTK renderer", () => _ = ConnectAsync()), Item("Start integrated Shell preview", LaunchShellPreview), Item("Stop Shell preview", StopShellCanvas), Item("Inspect saved Shell actors", InspectShellActors), Item("System appearance / live VM", ShowVmCanvas), Item("Open VM / GDM reference capture", OpenReferenceCapture), Item("Shell / GDM preview guidance", ShellHelp));
         Group("Workspace", Item("Float project / toolbox", () => panels.Toggle("Project / Toolbox")), Item("Float outline / styles", () => panels.Toggle("Outline / Styles")), Item("Float properties", () => panels.Toggle("Properties")), Item("Float diagnostics", () => panels.Toggle("Diagnostics")), Item("Restore docked panels", panels.RestoreDocked), Item("Reset dock layout", panels.Reset), Item("Split source and preview", ToggleSplitView));
         Group("Visual QA", Item("Compare GTK3 / GTK4 or light / dark", () => _ = ComparePreviewAsync()), Item("Save preview baseline", SaveBaseline), Item("Compare against baseline", CompareBaseline), Item("Accessibility audit", AuditAccessibility), Item("Run visual regression suite", () => _ = RunVisualSuiteAsync(false)), Item("Update visual suite baselines", () => _ = RunVisualSuiteAsync(true)));
         Group("Resources", Item("Register preview GResource", RegisterResources), Item("Load design adapters", LoadAdapters), Item("Load trusted native controls", LoadNativeControls), Item("Clear native controls", ClearNativeControls), Item("Edit SVG geometry / colors", EditSvg), Item("Preview SVG", () => _ = PreviewSvgAsync()));
@@ -396,6 +397,7 @@ internal sealed partial class DesignerWindow : Form
         if (current == null || !ConfirmClose(current)) return;
         var closing = current;
         if (closing == shellDocument) StopShellCanvas();
+        if (closing == vmDocument) vmDocument = null;
         closing.Changed -= DocumentChanged;
         open.Remove(closing);
         documents.TabPages.Remove(documents.TabPages.Cast<TabPage>().First(p => p.Tag == closing));
@@ -403,6 +405,7 @@ internal sealed partial class DesignerWindow : Form
     }
     private void OnClosing(object? sender, FormClosingEventArgs e)
     {
+        if (!CanCloseVm()) { e.Cancel = true; return; }
         try { foreach (var doc in open) if (!ConfirmClose(doc)) { e.Cancel = true; return; } }
         catch (Exception error) { Log(error.Message); e.Cancel = true; return; }
         settings.Splitters = splits.ToDictionary(p => p.Key, p => p.Value.SplitterDistance);
@@ -411,6 +414,7 @@ internal sealed partial class DesignerWindow : Form
         try { settings.Save(); } catch (Exception error) { Log(error.Message); }
         panels.RestoreDocked();
         StopShellCanvas();
+        StopVmCanvas();
         shellTimer.Dispose();
         debounce.Stop();
         if (renderer != null) _ = renderer.DisposeAsync();
@@ -656,7 +660,7 @@ internal sealed partial class DesignerWindow : Form
         if (MessageBox.Show(this, "Start a disposable nested GNOME Shell 48 preview? Native screenshots of this nested desktop are transferred to Windows. Use a trusted development environment and stylesheet; do not open private content in the preview. The parent desktop theme is not changed.", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         StartShellCanvas(current);
     }
-    private void ShellHelp() => MessageBox.Show(this, "The GNOME Shell tab captures and inspects a separate native GNOME Shell 48 session. Use the scene toolbar or interact with the external nested window. GTK cannot render St or GDM; live login and lock-screen previews still require isolated VM integration. See docs/PREVIEW.md.", Text);
+    private void ShellHelp() => MessageBox.Show(this, "The GNOME Shell tab captures and inspects a separate native GNOME Shell 48 session. Use the scene toolbar or interact with the external nested window. GTK cannot render St or GDM; use Tools > System appearance / live VM for real login and lock-screen captures in a provisioned disposable guest. See docs/PREVIEW.md.", Text);
 
     private void ScheduleRender()
     {

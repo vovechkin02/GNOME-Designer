@@ -29,7 +29,7 @@ Review baseline images before treating them as approved. Each case starts a fres
 
 ## GNOME Shell — integrated canvas
 
-The Shell preview uses native St/Clutter/Mutter, not GTK. Install GNOME Shell 48, GJS and D-Bus in the selected Debian development environment (for example `sudo apt install gnome-shell gjs dbus-daemon`); this is optional and is not installed by the normal GTK dependency script. The environment needs a working parent Wayland compositor and a non-root Linux user. WSLg compatibility with a nested desktop is not guaranteed. A dedicated Majoris VM is the reference environment when WSL cannot host the nested session; automatic VM transport is not yet implemented.
+The Shell preview uses native St/Clutter/Mutter, not GTK. Install GNOME Shell 48, GJS and D-Bus in the selected Debian development environment (for example `sudo apt install gnome-shell gjs dbus-daemon`); this is optional and is not installed by the normal GTK dependency script. The environment needs a working parent Wayland compositor and a non-root Linux user. WSLg compatibility with a nested desktop is not guaranteed. A dedicated Majoris VM is the reference environment when WSL cannot host the nested session; a separate libvirt/QEMU VM transport is now available (see [VM preview](VM-PREVIEW.md)).
 
 1. Open an existing Shell `.css` file such as `samples/shell-preview-example.css`. The source must have an existing path to resolve resources, but edits may remain unsaved.
 2. Choose **Tools > Start integrated Shell preview**, accept the trusted-session prompt, and wait for the first native frame in the **GNOME Shell** tab. The nested desktop also opens in a Linux window. The Windows Output panel shows startup and native diagnostics.
@@ -47,7 +47,7 @@ The legacy external launcher remains available for Linux command-line use:
 bash renderers/shell-preview/launch.sh /absolute/path/to/gnome-shell.css
 ```
 
-Tools > Inspect saved Shell actors opens a legacy JSON snapshot. Tools > Open VM / GDM reference capture shows an external screenshot only; live GDM, lock-screen and full Majoris VM integration are the next priority.
+Tools > Inspect saved Shell actors opens a legacy JSON snapshot. Tools > Open VM / GDM reference capture shows an external screenshot only. For actual GDM, lock-screen and desktop console captures, use Tools > System appearance / live VM; see [VM setup and recovery](VM-PREVIEW.md).
 
 Implementation references for the GNOME 48 target: [GNOME Shell screenshot API source](https://github.com/GNOME/gnome-shell/blob/gnome-48/src/shell-screenshot.c), [overview API](https://github.com/GNOME/gnome-shell/blob/gnome-48/js/ui/overview.js), [St theme loader](https://github.com/GNOME/gnome-shell/blob/gnome-48/src/st/st-theme.c), [Mutter virtual input interface](https://github.com/GNOME/mutter/blob/gnome-48/clutter/clutter/clutter-virtual-input-device.h), [nested Shell guidance](https://gjs.guide/extensions/development/debugging.html#running-a-nested-gnome-shell).
 
