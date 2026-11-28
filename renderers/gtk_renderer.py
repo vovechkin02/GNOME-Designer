@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""Isolated native GTK preview worker; stdin/stdout carry newline-delimited JSON."""
+import argparse
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import gi
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--gtk', choices=['3', '4'], default='4')
+args = parser.parse_args()
+GTK4 = args.gtk == '4'
+gi.require_version('Gtk', '4.0' if GTK4 else '3.0')
+gi.require_version('GdkX11', '4.0' if GTK4 else '3.0')
+from gi.repository import Gtk, Gdk, GdkX11, GObject, GLib
+if GTK4:
+    gi.require_version('Adw', '1')
+    from gi.repository import Adw
+    Adw.init()
+else:
+    Gtk.init([])
+
+
+class Renderer:
+    """Owns a disposable preview window, stylesheet providers and widget geometry."""
+
+    def __init__(self):
+        self.window = None
+        self.builder = None
+        self.providers = []
+        self.objects = {}
+        self.warnings = []
+        self.width = 800
+        self.height = 600
+        self.workdir = tempfile.TemporaryDirectory(prefix='gnome-designer-')
+        self.types = self.discover_types()
+
+    def discover_types(self):
+        types = {}
+        modules = [('Gtk', Gtk)] + ([('Adw', Adw)] if GTK4 else [])
+        for prefix, module in modules:
+            for name in dir(module):
+                try:
+                    cls = getattr(module, name)
+                    if isinstance(cls, type) and issubclass(cls, GObject.Object):
+                        types[prefix + name] = cls
+                except (TypeError, AttributeError, RuntimeError):
+                    continue
+        return types
+
+    @staticmethod
+    def scalar(value):
+        if value is None:
+            return ''
+        if isinstance(value, bool):
+            return str(value).lower()
+        if hasattr(value, 'value_nick'):
+            return value.value_nick
+        if isinstance(value, (str, int, float)):
+            return str(value)
+        return ''
+
+    def catalog(self):
+        result = []
+        for name, cls in sorted(self.types.items()):
+            try:
+                if not issubclass(cls, Gtk.Widget) or GObject.type_test_flags(cls.__gtype__, GObject.TypeFlags.ABSTRACT):
+                    continue
+                properties = []
+                for spec in GObject.list_properties(cls):
+                    typ = spec.value_type.name
+                    choices = []
+                    try:
+                        pytype = spec.value_type.pytype
+                        choices = [item.value_nick for item in getattr(pytype, '__enum_values__', {}).values()]
+                    except (AttributeError, TypeError):
+                        pass
+                    properties.append({'name': spec.name, 'type': typ,
+                                       'default': self.scalar(getattr(spec, 'default_value', None)),
+                                       'description': spec.blurb or '',
+                                       'writable': bool(spec.flags & GObject.ParamFlags.WRITABLE) and not bool(spec.flags & GObject.ParamFlags.CONSTRUCT_ONLY),
+                                       'choices': choices})
+                parent = GObject.type_parent(cls.__gtype__).name
+                result.append({'name': name, 'parent': parent, 'properties': properties})
+            except (AttributeError, TypeError, RuntimeError, ValueError):
+                continue
+        return result
+
+    def clear(self):
+        if self.window:
+            self.window.destroy()
+        self.window = None
+        self.builder = None
+        self.objects.clear()
+        for provider in self.providers:
+            if GTK4:
+                Gtk.StyleContext.remove_provider_for_display(Gdk.Display.get_default(), provider)
+            else:
+                Gtk.StyleContext.remove_provider_for_screen(Gdk.Screen.get_default(), provider)
+        self.providers.clear()
+
+    def apply_css(self, request):
+        settings = Gtk.Settings.get_default()
+        settings.set_property('gtk-application-prefer-dark-theme', bool(request.get('dark')))
+        if GTK4:
+            Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK if request.get('dark') else Adw.ColorScheme.FORCE_LIGHT)
+        for index, entry in enumerate(request.get('styles', [])):
+            provider = Gtk.CssProvider()
+            def on_error(_provider, section, error, path=entry.get('path', '')):
+                self.warnings.append(f"CSS {path}: {error.message}")
+            provider.connect('parsing-error', on_error)
+            # Preserve relative imports by staging a temporary CSS file next to source
+            # only when reading a saved file; unsaved sources use rewritten absolute URLs.
+            css = entry.get('text', '')
+            source_path = entry.get('path', '')
+            if source_path:
+                folder = Path(self.linux_path(source_path)).parent
+                def absolute(match):
+                    value = match.group(2)
+                    if re.match(r'^(?:[a-zA-Z][\w+.-]*:|/|#)', value):
+                        return match.group(0)
+                    return 'url("' + (folder / value).resolve().as_uri() + '")'
+                css = re.sub(r'url\(\s*([\'"]?)([^\)\'"\n]+)\1\s*\)', absolute, css)
+                def import_path(match):
+                    value = match.group(2)
+                    if re.match(r'^(?:[a-zA-Z][\w+.-]*:|/)', value):
+                        return match.group(0)
+                    return '@import url("' + (folder / value).resolve().as_uri() + '")'
+                css = re.sub(r'@import\s+([\'"])([^\'"\n]+)\1', import_path, css)
+            target = Path(self.workdir.name) / f'style-{index}.css'
+            target.write_text(css, encoding='utf-8')
+            try:
+                provider.load_from_path(str(target))
+            except GLib.Error as error:
+                self.warnings.append(str(error))
+            if GTK4:
+                Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+            else:
+                Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+            self.providers.append(provider)
+
+    @staticmethod
+    def linux_path(path):
+        if path.startswith('/'):
+            return path
+        if path.lower().startswith(('\\\\wsl.localhost\\', '\\\\wsl$\\')):
+            parts = path.split('\\', 4)
+            return '/' + parts[-1].replace('\\', '/')
+        return subprocess.check_output(['wslpath', '-a', path], text=True).strip()
+
+    def prepare_xml(self, source):
+        if '<!DOCTYPE' in source.upper() or '<!ENTITY' in source.upper():
+            raise ValueError('DTD and entities are not allowed in previews.')
+        root = ET.fromstring(source)
+        if root.tag != 'interface':
+            raise ValueError('Expected GTK Builder interface.')
+        objects = [node for node in root.iter() if node.tag in ('object', 'template')]
+        ids = {node.get('id') for node in objects if node.get('id')}
+        for i, node in enumerate(objects):
+            key = f'n{i}'
+            if node.tag == 'template':
+                node.tag = 'object'
+                node.set('class', node.attrib.pop('parent'))
+            if not node.get('id'):
+                identifier = f'__gnome_designer_{i}'
+                while identifier in ids:
+                    identifier += '_'
+                node.set('id', identifier)
+                ids.add(identifier)
+            self.objects[key] = node.get('id')
+            kind = node.get('class')
+            if kind not in self.types:
+                raise ValueError(f'{kind} is not available in this GTK runtime. A design-time adapter is required.')
+            cls = self.types[kind]
+            # Disallow arbitrary GtkBuilder-instantiated nonvisual services.
+            safe = {'GtkAdjustment', 'GtkStringList', 'GtkListStore', 'GtkTreeStore', 'GtkTextBuffer', 'GtkEntryBuffer', 'GtkSizeGroup', 'GtkSingleSelection', 'GtkMultiSelection', 'GtkNoSelection', 'GtkSignalListItemFactory', 'GtkListItemFactory', 'GtkFilterListModel', 'GtkSortListModel', 'GtkTreeListModel', 'GtkSelectionFilterModel', 'GtkCustomFilter', 'GtkCustomSorter', 'GtkStackPage', 'GtkNotebookPage', 'GtkColumnViewColumn', 'GtkBuilderListItemFactory', 'GtkShortcutController', 'GtkEventControllerMotion', 'GtkEventControllerKey', 'GtkGestureClick', 'AdwTabPage', 'AdwViewStackPage', 'AdwComboRow', 'AdwBreakpoint', 'AdwBreakpointBin', 'AdwClampLayout', 'GtkFileFilter'}
+            if not issubclass(cls, Gtk.Widget) and kind not in safe:
+                raise ValueError(f'Nonvisual type {kind} is not supported by the preview allowlist.')
+            for attr in ('constructor', 'type-func'):
+                if attr in node.attrib:
+                    raise ValueError(f'Unsupported GtkBuilder attribute {attr}.')
+        for parent in root.iter():
+            for child in list(parent):
+                if child.tag in ('signal', 'binding', 'lookup', 'closure') or (child.tag == 'property' and any(k.startswith('bind-') for k in child.attrib)):
+                    parent.remove(child)
+                elif child.tag == 'property' and child.get('name') in ('application', 'action-name', 'action-target'):
+                    parent.remove(child)
+        roots = [node for node in root if node.tag == 'object' and issubclass(self.types[node.get('class')], Gtk.Widget)]
+        if not roots:
+            raise ValueError('No top-level widget to preview.')
+        return ET.tostring(root, encoding='unicode'), roots
+
+    def render(self, request):
+        self.clear()
+        self.warnings = []
+        self.width = max(100, min(1800, int(request.get('width', 800))))
+        self.height = max(100, min(980, int(request.get('height', 600))))
+        self.apply_css(request)
+        source, roots = self.prepare_xml(request['xml'])
+        self.builder = Gtk.Builder.new_from_string(source, -1)
+        root_id = self.objects.get(request.get('rootKey')) or request.get('rootId')
+        selected = next((node for node in roots if node.get('id') == root_id), roots[0])
+        widget = self.builder.get_object(selected.get('id'))
+        if isinstance(widget, Gtk.Window):
+            self.window = widget
+        else:
+            self.window = Gtk.Window()
+            if GTK4:
+                self.window.set_child(widget)
+            else:
+                self.window.add(widget)
+        self.window.set_default_size(self.width, self.height)
+        if GTK4:
+            self.window.present()
+        else:
+            self.window.show_all()
+            # show_all is needed for legacy files with implicit design-time visibility.
+            parsed = ET.fromstring(source)
+            for element in parsed.iter('object'):
+                visible = next((p for p in element.findall('property') if p.get('name') == 'visible'), None)
+                if visible is not None and (visible.text or '').lower() in ('false', '0', 'no'):
+                    target = self.builder.get_object(element.get('id'))
+                    if isinstance(target, Gtk.Widget) and target is not self.window:
+                        target.hide()
+        return None
+
+    def xid(self):
+        if GTK4:
+            return GdkX11.X11Surface.get_xid(self.window.get_surface())
+        return GdkX11.X11Window.get_xid(self.window.get_window())
+
+    def capture(self):
+        if not self.window:
+            raise ValueError('Render a widget first.')
+        xid = self.xid()
+        subprocess.run(['xdotool', 'windowmove', str(xid), '0', '0'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        surface = self.window.get_surface() if GTK4 else self.window.get_window()
+        width = surface.get_width()
+        height = surface.get_height()
+        width, height = min(width, 1920), min(height, 1080)
+        if width < 1 or height < 1:
+            raise ValueError('Widget has not been allocated.')
+        png = subprocess.check_output(['import', '-window', 'root', '-crop', f'{width}x{height}+0+0', '+repage', 'png:-'], timeout=10)
+        bounds = []
+        for key, identifier in self.objects.items():
+            widget = self.builder.get_object(identifier)
+            if not isinstance(widget, Gtk.Widget) or not widget.get_mapped():
+                continue
+            try:
+                if GTK4:
+                    ok, rect = widget.compute_bounds(self.window)
+                    if not ok:
+                        continue
+                    x, y, w, h = rect.get_x(), rect.get_y(), rect.get_width(), rect.get_height()
+                    classes = list(widget.get_css_classes())
+                else:
+                    coords = widget.translate_coordinates(self.window, 0, 0)
+                    if coords is None:
+                        continue
+                    x, y = coords[-2:]
+                    w, h = widget.get_allocated_width(), widget.get_allocated_height()
+                    classes = list(widget.get_style_context().list_classes())
+                context = widget.get_style_context()
+                color = context.get_color() if GTK4 else context.get_color(widget.get_state_flags())
+                description = widget.get_pango_context().get_font_description()
+                state = str(widget.get_state_flags())
+                bounds.append({'key': key, 'type': widget.__gtype__.name, 'x': x, 'y': y, 'width': w, 'height': h, 'classes': classes, 'foreground': color.to_string(), 'font': description.to_string() if description else '', 'state': state})
+            except (TypeError, AttributeError, RuntimeError):
+                continue
+        return {'png': base64.b64encode(png).decode(), 'width': width, 'height': height, 'widgets': bounds, 'warnings': self.warnings}
+
+    def input(self, request):
+        if not self.window:
+            raise ValueError('Render a widget first.')
+        kind = request.get('kind')
+        if kind in ('move', 'click', 'down', 'up', 'scroll'):
+            x = max(0, min(1919, int(request.get('x', 0))))
+            y = max(0, min(1079, int(request.get('y', 0))))
+            commands = ['xdotool', 'mousemove', str(x), str(y)]
+            if kind != 'move':
+                action = {'click': 'click', 'down': 'mousedown', 'up': 'mouseup', 'scroll': 'click'}[kind]
+                commands += [action, str(max(1, min(5, int(request.get('button', 1)))))]
+        elif kind == 'key':
+            key = str(request.get('key', ''))
+            if not re.fullmatch(r'[A-Za-z0-9_+\-]+', key):
+                raise ValueError('Invalid key name.')
+            commands = ['xdotool', 'key', '--', key]
+        elif kind == 'text':
+            commands = ['xdotool', 'type', '--', str(request.get('text', ''))]
+        else:
+            raise ValueError('Unknown input kind.')
+        subprocess.run(commands, check=True, timeout=5)
+
+
+renderer = Renderer()
+loop = GLib.MainLoop()
+
+
+def respond(result=None, error=None):
+    print(json.dumps({'error': str(error)} if error is not None else {'result': result}, ensure_ascii=True), flush=True)
+
+
+def finish_capture():
+    try:
+        respond(renderer.capture())
+    except Exception as error:
+        respond(error=error)
+    return False
+
+
+def on_input(_source, _condition):
+    line = sys.stdin.readline()
+    if not line:
+        loop.quit()
+        return False
+    try:
+        request = json.loads(line)
+        method = request.get('method')
+        if method == 'catalog':
+            respond(renderer.catalog())
+        elif method == 'render':
+            renderer.render(request)
+            GLib.timeout_add(180, finish_capture)
+        elif method == 'input':
+            renderer.input(request)
+            GLib.timeout_add(100, finish_capture)
+        elif method == 'capture':
+            respond(renderer.capture())
+        else:
+            raise ValueError('Unknown request method.')
+    except Exception as error:
+        respond(error=error)
+    return True
+
+
+GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, on_input)
+loop.run()
+renderer.clear()

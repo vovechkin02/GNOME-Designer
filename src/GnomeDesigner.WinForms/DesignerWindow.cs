@@ -1,0 +1,722 @@
+using System.Xml.Linq;
+using GnomeDesigner.Core;
+
+namespace GnomeDesigner.WinForms;
+
+/// <summary>Hosts the visual workspace and coordinates document and preview operations.</summary>
+internal sealed class DesignerWindow : Form
+{
+    private readonly TreeView project = new() { Dock = DockStyle.Fill, HideSelection = false };
+    private readonly TreeView outline = new() { Dock = DockStyle.Fill, HideSelection = false, AllowDrop = true };
+    private readonly ListBox toolbox = new() { Dock = DockStyle.Fill };
+    private readonly TextBox search = new() { Dock = DockStyle.Top, PlaceholderText = "Find a control..." };
+    private readonly PropertyGrid properties = new() { Dock = DockStyle.Fill, ToolbarVisible = true };
+    private readonly ListBox rules = new() { Dock = DockStyle.Fill };
+    private readonly ListBox tokens = new() { Dock = DockStyle.Fill };
+    private readonly TextBox output = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
+    private readonly ListBox problems = new() { Dock = DockStyle.Fill };
+    private readonly TabControl documents = new() { Dock = DockStyle.Top, Height = 30 };
+    private readonly TabControl views = new() { Dock = DockStyle.Fill };
+    private readonly TextBox sourceEditor = new() { Dock = DockStyle.Fill, Multiline = true, AcceptsTab = true, AcceptsReturn = true, WordWrap = false, ScrollBars = ScrollBars.Both, Font = new Font("Consolas", 11) };
+    private readonly PreviewCanvas canvas = new() { Dock = DockStyle.Fill };
+    private readonly PictureBox asset = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom };
+    private readonly Label assetInfo = new() { Dock = DockStyle.Top, Height = 40 };
+    private readonly ToolStripStatusLabel status = new("Ready");
+    private readonly ToolStripComboBox toolkit = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 75 };
+    private readonly ToolStripComboBox scheme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 78 };
+    private readonly ToolStripTextBox distribution = new() { Text = "Debian", Width = 90 };
+    private readonly ToolStripTextBox previewWidth = new() { Text = "800", Width = 48 };
+    private readonly ToolStripTextBox previewHeight = new() { Text = "600", Width = 48 };
+    private readonly ToolStripButton interactive = new("Interact") { CheckOnClick = true };
+    private readonly System.Windows.Forms.Timer debounce = new() { Interval = 350 };
+    private readonly List<SourceDocument> open = [];
+    private readonly List<string> styles = [];
+    private readonly DesignRules designRules = new();
+    private readonly Dictionary<string, WidgetType> catalog = new(StringComparer.Ordinal);
+    private readonly string[] fallback = ["GtkWindow", "GtkBox", "GtkGrid", "GtkOverlay", "GtkScrolledWindow", "GtkButton", "GtkToggleButton", "GtkLabel", "GtkEntry", "GtkSearchEntry", "GtkSwitch", "GtkCheckButton", "GtkScale", "GtkProgressBar", "GtkListBox", "GtkGridView", "GtkColumnView", "GtkImage", "GtkPicture", "GtkHeaderBar", "AdwApplicationWindow", "AdwHeaderBar", "AdwActionRow", "AdwPreferencesGroup", "AdwPreferencesPage", "AdwClamp"];
+    private RendererClient? renderer;
+    private string? rendererIdentity;
+    private SourceDocument? current;
+    private UiDocument? ui;
+    private string? selection;
+    private RenderFrame? frame;
+    private bool synchronizing;
+    private bool rendering;
+    private bool renderPending;
+    private bool live = true;
+    private int revision;
+    private string? galleryType;
+    private int selectedRule = -1;
+    private string? rootFolder;
+
+    public DesignerWindow()
+    {
+        Text = "GNOME-Designer";
+        Width = 1500;
+        Height = 900;
+        MinimumSize = new Size(950, 650);
+        StartPosition = FormStartPosition.CenterScreen;
+        var menu = BuildMenu();
+        var toolbar = BuildToolbar();
+        var statusBar = new StatusStrip();
+        statusBar.Items.Add(status);
+        var outer = Split(Orientation.Vertical, 245, 1400, 750);
+        var right = Split(Orientation.Vertical, 815, 1150, 750);
+        var leftTabs = new TabControl { Dock = DockStyle.Fill };
+        leftTabs.TabPages.Add(Page("Project", project));
+        var toolboxPage = Page("Toolbox", toolbox);
+        toolboxPage.Controls.Add(search);
+        leftTabs.TabPages.Add(toolboxPage);
+        outer.Panel1.Controls.Add(leftTabs);
+        outer.Panel2.Controls.Add(right);
+        var editor = Split(Orientation.Horizontal, 520, 810, 740);
+        right.Panel1.Controls.Add(editor);
+        var designPage = Page("Design", canvas);
+        views.TabPages.Add(designPage);
+        views.TabPages.Add(Page("Source", sourceEditor));
+        var assetPage = Page("Asset", asset);
+        assetPage.Controls.Add(assetInfo);
+        views.TabPages.Add(assetPage);
+        editor.Panel1.Controls.Add(views);
+        editor.Panel1.Controls.Add(documents);
+        var diagnostics = new TabControl { Dock = DockStyle.Fill };
+        diagnostics.TabPages.Add(Page("Problems", problems));
+        diagnostics.TabPages.Add(Page("Output", output));
+        editor.Panel2.Controls.Add(diagnostics);
+        var inspector = Split(Orientation.Horizontal, 240, 320, 740);
+        right.Panel2.Controls.Add(inspector);
+        var inspectorTabs = new TabControl { Dock = DockStyle.Fill };
+        inspectorTabs.TabPages.Add(Page("Outline", outline));
+        inspectorTabs.TabPages.Add(Page("CSS rules", rules));
+        inspectorTabs.TabPages.Add(Page("Tokens", tokens));
+        inspector.Panel1.Controls.Add(inspectorTabs);
+        inspector.Panel2.Controls.Add(properties);
+        Controls.Add(outer);
+        Controls.Add(statusBar);
+        Controls.Add(toolbar);
+        Controls.Add(menu);
+        MainMenuStrip = menu;
+        menu.Dock = DockStyle.Top;
+        toolbar.Dock = DockStyle.Top;
+        statusBar.Dock = DockStyle.Bottom;
+        WireEvents();
+        FillToolbox();
+        FormClosing += OnClosing;
+    }
+
+    private static SplitContainer Split(Orientation orientation, int distance, int w, int h)
+        => new() { Dock = DockStyle.Fill, Orientation = orientation, Size = new Size(w, h), SplitterDistance = distance, Panel1MinSize = 100, Panel2MinSize = 100 };
+    private static TabPage Page(string title, Control child)
+    {
+        var page = new TabPage(title);
+        page.Controls.Add(child);
+        return page;
+    }
+
+    private MenuStrip BuildMenu()
+    {
+        var menu = new MenuStrip();
+        ToolStripMenuItem Group(string name, params ToolStripMenuItem[] items)
+        {
+            var group = new ToolStripMenuItem(name);
+            group.DropDownItems.AddRange(items);
+            menu.Items.Add(group);
+            return group;
+        }
+        ToolStripMenuItem Item(string name, Action action, Keys shortcut = Keys.None)
+        {
+            var item = new ToolStripMenuItem(name) { ShortcutKeys = shortcut };
+            item.Click += (_, _) => Safe(action);
+            return item;
+        }
+        Group("File", Item("New UI", NewUi, Keys.Control | Keys.N), Item("New CSS", NewCss), Item("Open file", OpenFile, Keys.Control | Keys.O), Item("Open repository", OpenFolder), Item("Save", () => Save(false), Keys.Control | Keys.S), Item("Save As", () => Save(true)), Item("Save all", SaveAll), Item("Close document", CloseDocument), Item("Exit", Close));
+        Group("Edit", Item("Undo", () => current?.Undo(), Keys.Control | Keys.Z), Item("Redo", () => current?.Redo(), Keys.Control | Keys.Y), Item("Duplicate widget", Duplicate), Item("Delete widget", Delete), Item("Move up", () => Move(-1)), Item("Move down", () => Move(1)), Item("Copy widget XML", CopyWidget), Item("Paste widget XML", PasteWidget), Item("Reparent widget", ReparentWidget), Item("Add CSS class / rule", AddClassRule));
+        Group("View", Item("Refresh preview", ScheduleRender, Keys.F5), Item("Control gallery", OpenGallery), Item("Preview toolbox control", PreviewControl), Item("Zoom in", () => Zoom(.25f)), Item("Zoom out", () => Zoom(-.25f)), Item("Reset zoom", () => { canvas.Zoom = 1; canvas.Invalidate(); }));
+        Group("Theme", Item("Load preview stylesheet", LoadStyles), Item("Clear preview styles", () => { styles.Clear(); ScheduleRender(); }), Item("Add CSS rule", AddRule), Item("Add CSS declaration", AddDeclaration), Item("Edit selected color", EditColor), Item("Design system settings", EditDesignRules), Item("Validate open documents", ValidateAll), Item("Validate repository", ValidateProject));
+        Group("Tools", Item("Connect GTK renderer", () => _ = ConnectAsync()), Item("Launch nested Shell preview", LaunchShellPreview), Item("Shell / GDM preview guidance", ShellHelp));
+        Group("Help", Item("About", () => MessageBox.Show(this, "GNOME-Designer\nVisual GTK and GNOME theme editing\n.NET 11 / WinForms", Text)));
+        return menu;
+    }
+
+    private ToolStrip BuildToolbar()
+    {
+        var bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
+        void Add(string name, Action action)
+        {
+            var button = new ToolStripButton(name);
+            button.Click += (_, _) => Safe(action);
+            bar.Items.Add(button);
+        }
+        Add("Open", OpenFile); Add("Save", () => Save(false)); Add("Undo", () => current?.Undo()); Add("Redo", () => current?.Redo());
+        bar.Items.Add(new ToolStripSeparator());
+        toolkit.Items.AddRange(["GTK 4", "GTK 3"]);
+        toolkit.SelectedIndex = 0;
+        scheme.Items.AddRange(["Light", "Dark"]);
+        scheme.SelectedIndex = 0;
+        bar.Items.AddRange([new ToolStripLabel("WSL"), distribution, toolkit, scheme, new ToolStripLabel("Size"), previewWidth, new ToolStripLabel("×"), previewHeight]);
+        Add("Connect", () => _ = ConnectAsync()); Add("Render", ScheduleRender);
+        bar.Items.Add(interactive);
+        var liveButton = new ToolStripButton("Live") { Checked = true, CheckOnClick = true };
+        liveButton.CheckedChanged += (_, _) => { live = liveButton.Checked; if (live) ScheduleRender(); };
+        bar.Items.Add(liveButton);
+        return bar;
+    }
+
+    private void WireEvents()
+    {
+        documents.SelectedIndexChanged += (_, _) => { if (!synchronizing && documents.SelectedTab?.Tag is SourceDocument doc) Activate(doc); };
+        project.NodeMouseDoubleClick += (_, e) => { if (e.Node.Tag is string path && File.Exists(path)) Safe(() => OpenPath(path)); };
+        search.TextChanged += (_, _) => FillToolbox();
+        toolbox.DoubleClick += (_, _) => Safe(() => { if (toolbox.SelectedItem is string type) Insert(type, selection); });
+        toolbox.MouseDown += (_, e) => { var i = toolbox.IndexFromPoint(e.Location); if (i >= 0) toolbox.SelectedIndex = i; };
+        toolbox.MouseMove += (_, e) => { if (e.Button == MouseButtons.Left && toolbox.SelectedItem is string type) toolbox.DoDragDrop(type, DragDropEffects.Copy); };
+        outline.AfterSelect += (_, e) => { if (!synchronizing && e.Node.Tag is string key) SelectWidget(key); };
+        outline.DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.Text) == true ? DragDropEffects.Copy : DragDropEffects.None;
+        outline.DragDrop += (_, e) => Safe(() => { if (e.Data?.GetData(DataFormats.Text) is string type) Insert(type, outline.GetNodeAt(outline.PointToClient(new Point(e.X, e.Y)))?.Tag as string); });
+        canvas.WidgetSelected += SelectWidget;
+        canvas.WidgetDropped += (type, key) => Safe(() => Insert(type, key));
+        canvas.ResizeRequested += (key, w, h) => Safe(() => { if (ui?.FindKey(key) is { } node) { ui.Set(node, "width-request", w.ToString()); ui = new UiDocument(current!); ui.Set(ui.FindKey(key)!, "height-request", h.ToString()); } });
+        canvas.InputRequested += request => _ = ForwardInputAsync(request);
+        rules.SelectedIndexChanged += (_, _) => { if (!synchronizing) { tokens.ClearSelected(); selectedRule = rules.SelectedIndex; ShowRule(); } };
+        tokens.SelectedIndexChanged += (_, _) => { if (!synchronizing && tokens.SelectedIndex >= 0) ShowToken(); };
+        sourceEditor.TextChanged += (_, _) => { if (!synchronizing && current != null) current.Change(sourceEditor.Text); };
+        toolkit.SelectedIndexChanged += (_, _) => { if (!synchronizing) { catalog.Clear(); FillToolbox(); ScheduleRender(); } };
+        scheme.SelectedIndexChanged += (_, _) => ScheduleRender();
+        previewWidth.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) ScheduleRender(); };
+        previewHeight.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) ScheduleRender(); };
+        interactive.CheckedChanged += (_, _) => { canvas.Interactive = interactive.Checked; canvas.Invalidate(); };
+        debounce.Tick += (_, _) => { debounce.Stop(); _ = RenderAsync(); };
+    }
+
+    private void Safe(Action action)
+    {
+        try { action(); } catch (Exception e) { Log(e.Message); MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+    private void Log(string text)
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired) { try { BeginInvoke(new Action(() => Log(text))); } catch (InvalidOperationException) { } return; }
+        output.AppendText(text + Environment.NewLine);
+        status.Text = text.Replace('\n', ' ').Replace('\r', ' ');
+    }
+    private static bool IsUi(string path) => Path.GetExtension(path).ToLowerInvariant() is ".ui" or ".glade";
+    private static bool IsCss(string path) => Path.GetExtension(path).ToLowerInvariant() is ".css" or ".scss";
+    private void NewUi() => AddDocument(new SourceDocument("untitled.ui", "<interface>\n  " + (toolkit.SelectedIndex == 1 ? "<requires lib=\"gtk+\" version=\"3.24\"/>" : "<requires lib=\"gtk\" version=\"4.0\"/>") + "\n  <object class=\"GtkWindow\" id=\"window\">\n    <child><object class=\"GtkBox\" id=\"content\"><property name=\"orientation\">vertical</property></object></child>\n  </object>\n</interface>\n"));
+    private void NewCss() => AddDocument(new SourceDocument("untitled.css", "/* GNOME-Designer stylesheet */\nbutton {\n    border-radius: 8px;\n}\n"));
+    private void OpenFile()
+    {
+        using var dialog = new OpenFileDialog { Filter = "Design files|*.ui;*.glade;*.css;*.scss;*.svg;*.png;*.jpg;*.webp;*.gresource.xml;*.otf;*.ttf|All files|*.*", Multiselect = true };
+        if (dialog.ShowDialog(this) == DialogResult.OK) foreach (var path in dialog.FileNames) OpenPath(path);
+    }
+    private void OpenFolder()
+    {
+        using var dialog = new FolderBrowserDialog();
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        rootFolder = dialog.SelectedPath;
+        project.Nodes.Clear();
+        var root = project.Nodes.Add(Path.GetFileName(rootFolder));
+        Populate(root, rootFolder, 0);
+        root.Expand();
+    }
+    private static void Populate(TreeNode parent, string folder, int depth)
+    {
+        if (depth > 20) return;
+        try
+        {
+            foreach (var dir in Directory.EnumerateDirectories(folder).Order())
+            {
+                var name = Path.GetFileName(dir);
+                if (name.StartsWith('.') || name is "bin" or "obj" or "build" or "node_modules" || (File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) continue;
+                var child = new TreeNode(name);
+                Populate(child, dir, depth + 1);
+                if (child.Nodes.Count > 0) parent.Nodes.Add(child);
+            }
+            foreach (var file in Directory.EnumerateFiles(folder).Order())
+                if (IsUi(file) || IsCss(file) || Path.GetExtension(file).ToLowerInvariant() is ".svg" or ".png" or ".jpg" or ".webp" or ".xml" or ".ttf" or ".otf" or ".vala" or ".js" || Path.GetFileName(file) == "meson.build")
+                    parent.Nodes.Add(new TreeNode(Path.GetFileName(file)) { Tag = file });
+        }
+        catch (UnauthorizedAccessException) { }
+        catch (IOException) { }
+    }
+    private void OpenPath(string path)
+    {
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        if (ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".ttf" or ".otf" or ".svg")
+        {
+            asset.Image?.Dispose(); asset.Image = null;
+            assetInfo.Text = path;
+            if (ext is ".png" or ".jpg" or ".jpeg" or ".webp") { using var image = Image.FromFile(path); asset.Image = new Bitmap(image); }
+            else if (ext == ".svg") { AddDocument(SourceDocument.Open(path)); views.SelectedIndex = 1; return; }
+            else
+            {
+                using var collection = new System.Drawing.Text.PrivateFontCollection();
+                collection.AddFontFile(path);
+                if (collection.Families.Length > 0)
+                {
+                    var bitmap = new Bitmap(850, 260);
+                    using var graphics = Graphics.FromImage(bitmap);
+                    graphics.Clear(Color.White);
+                    using var font = new Font(collection.Families[0], 24, FontStyle.Regular, GraphicsUnit.Point);
+                    graphics.DrawString("The quick brown fox jumps over the lazy dog.\nABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\n0123456789", font, Brushes.Black, new PointF(12, 15));
+                    asset.Image = bitmap;
+                    assetInfo.Text += "\n" + collection.Families[0].Name;
+                }
+            }
+            views.SelectedIndex = 2;
+            return;
+        }
+        var existing = open.FirstOrDefault(d => string.Equals(d.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (existing != null) { documents.SelectedTab = documents.TabPages.Cast<TabPage>().First(p => p.Tag == existing); return; }
+        AddDocument(SourceDocument.Open(path));
+    }
+    private void AddDocument(SourceDocument doc)
+    {
+        open.Add(doc);
+        doc.Changed += DocumentChanged;
+        var tab = new TabPage(Path.GetFileName(doc.Path)) { Tag = doc };
+        documents.TabPages.Add(tab);
+        documents.SelectedTab = tab;
+        Activate(doc);
+    }
+    private void Activate(SourceDocument doc)
+    {
+        current = doc;
+        selection = null;
+        selectedRule = -1;
+        galleryType = null;
+        views.SelectedIndex = IsUi(doc.Path) || IsCss(doc.Path) ? 0 : 1;
+        RefreshDocument();
+        ScheduleRender();
+    }
+    private void DocumentChanged(object? sender, EventArgs e)
+    {
+        if (sender is not SourceDocument doc) return;
+        foreach (TabPage tab in documents.TabPages) if (tab.Tag == doc) tab.Text = Path.GetFileName(doc.Path) + (doc.IsDirty ? " *" : "");
+        if (doc == current)
+        {
+            // Defer refresh until a PropertyGrid edit has returned to the message loop.
+            BeginInvoke(new Action(() => { if (current == doc) RefreshDocument(); if (live) ScheduleRender(); }));
+        }
+        else if (styles.Contains(doc.Path) && live) ScheduleRender();
+    }
+    private void RefreshDocument()
+    {
+        synchronizing = true;
+        try
+        {
+            ui = null;
+            outline.Nodes.Clear(); rules.Items.Clear(); tokens.Items.Clear(); properties.SelectedObject = null;
+            if (current == null) { sourceEditor.Clear(); return; }
+            if (sourceEditor.Text != current.Text) sourceEditor.Text = current.Text;
+            sourceEditor.ReadOnly = !IsUi(current.Path) && !IsCss(current.Path) && Path.GetExtension(current.Path) != ".svg";
+            if (IsUi(current.Path))
+            {
+                ui = new UiDocument(current);
+                var nodes = new Dictionary<XElement, TreeNode>();
+                foreach (var element in ui.Objects)
+                {
+                    var node = new TreeNode(UiDocument.TypeOf(element) + (UiDocument.IdOf(element).Length > 0 ? " · " + UiDocument.IdOf(element) : "")) { Tag = ui.KeyOf(element) };
+                    nodes[element] = node;
+                    if (UiDocument.ParentOf(element) is { } parent && nodes.TryGetValue(parent, out var owner)) owner.Nodes.Add(node); else outline.Nodes.Add(node);
+                    if ((string?)node.Tag == selection) outline.SelectedNode = node;
+                }
+                outline.ExpandAll();
+                if (selection == null && ui.Objects.Count > 0) selection = ui.KeyOf(ui.Objects[0]);
+                ShowWidget();
+            }
+            else if (IsCss(current.Path))
+            {
+                var css = new Stylesheet(current);
+                foreach (var rule in css.Rules) rules.Items.Add(rule.Selector);
+                foreach (var token in css.Tokens) tokens.Items.Add(token.Name + " = " + token.Value);
+                if (rules.Items.Count > 0) { selectedRule = Math.Clamp(selectedRule, 0, rules.Items.Count - 1); rules.SelectedIndex = selectedRule; ShowRule(); }
+            }
+            ValidateAll();
+        }
+        catch (Exception e) { problems.Items.Add(e.Message); }
+        finally { synchronizing = false; }
+    }
+    private void Save(bool saveAs)
+    {
+        if (current == null) return;
+        SaveDocument(current, saveAs);
+    }
+    private void SaveDocument(SourceDocument doc, bool saveAs)
+    {
+        if (IsUi(doc.Path)) _ = new UiDocument(doc);
+        if (saveAs || !Path.IsPathRooted(doc.Path))
+        {
+            using var dialog = new SaveFileDialog { FileName = Path.GetFileName(doc.Path), Filter = "All files|*.*" };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            var old = doc.Path;
+            doc.Save(dialog.FileName);
+            if (styles.Remove(old)) styles.Add(doc.Path);
+        }
+        else doc.Save();
+    }
+    private void SaveAll() { foreach (var doc in open.Where(d => d.IsDirty || !Path.IsPathRooted(d.Path))) SaveDocument(doc, false); }
+    private bool ConfirmClose(SourceDocument doc)
+    {
+        if (!doc.IsDirty && Path.IsPathRooted(doc.Path)) return true;
+        var result = MessageBox.Show(this, $"Save {Path.GetFileName(doc.Path)}?", Text, MessageBoxButtons.YesNoCancel);
+        if (result == DialogResult.Cancel) return false;
+        if (result == DialogResult.Yes) { SaveDocument(doc, false); return !doc.IsDirty && Path.IsPathRooted(doc.Path); }
+        return true;
+    }
+    private void CloseDocument()
+    {
+        if (current == null || !ConfirmClose(current)) return;
+        var closing = current;
+        closing.Changed -= DocumentChanged;
+        open.Remove(closing);
+        documents.TabPages.Remove(documents.TabPages.Cast<TabPage>().First(p => p.Tag == closing));
+        if (open.Count == 0) { current = null; RefreshDocument(); canvas.SetFrame(null); }
+    }
+    private void OnClosing(object? sender, FormClosingEventArgs e)
+    {
+        try { foreach (var doc in open) if (!ConfirmClose(doc)) { e.Cancel = true; return; } }
+        catch (Exception error) { Log(error.Message); e.Cancel = true; return; }
+        debounce.Stop();
+        if (renderer != null) _ = renderer.DisposeAsync();
+    }
+
+    private void FillToolbox()
+    {
+        var types = catalog.Count > 0 ? catalog.Keys.Order().ToArray() : fallback;
+        toolbox.Items.Clear();
+        toolbox.Items.AddRange(types.Where(t => t.Contains(search.Text, StringComparison.OrdinalIgnoreCase)).Cast<object>().ToArray());
+    }
+    private void SelectWidget(string? key)
+    {
+        if (key == null || ui?.FindKey(key) == null) return;
+        var previousRoot = RootKey(selection);
+        selection = key;
+        if (RootKey(selection) != previousRoot) ScheduleRender();
+        synchronizing = true;
+        try { foreach (var node in AllNodes(outline.Nodes)) if ((string?)node.Tag == key) { outline.SelectedNode = node; break; } ShowWidget(); }
+        finally { synchronizing = false; }
+    }
+    private string? RootKey(string? key)
+    {
+        if (key == null || ui?.FindKey(key) is not { } node) return null;
+        return ui.KeyOf(node.Ancestors().Where(UiDocument.IsObject).LastOrDefault() ?? node);
+    }
+    private static IEnumerable<TreeNode> AllNodes(TreeNodeCollection nodes)
+    {
+        foreach (TreeNode node in nodes) { yield return node; foreach (var child in AllNodes(node.Nodes)) yield return child; }
+    }
+    private void ShowWidget()
+    {
+        if (ui == null || selection == null || ui.FindKey(selection) is not { } node) return;
+        canvas.SelectedKey = selection; canvas.Invalidate();
+        var model = new PropertyModel();
+        model.Add("ID", "Identity", "Builder ID (read-only to preserve application references)", () => UiDocument.IdOf(node));
+        model.Add("Class", "Identity", "GTK type", () => UiDocument.TypeOf(node));
+        model.Add("CSS classes", "Styles", "Space-separated style classes", () => string.Join(" ", UiDocument.Classes(node)), value => ui.SetClasses(node, value));
+        var listed = new HashSet<string>();
+        var kind = UiDocument.EffectiveType(node);
+        if (catalog.TryGetValue(kind, out var metadata))
+            foreach (var p in metadata.Properties)
+            {
+                if (p.Type is not ("gboolean" or "gchararray" or "gint" or "guint" or "gdouble" or "gfloat" or "glong" or "gulong" or "gint64" or "guint64") && p.Choices.Length == 0) continue;
+                if (p.Name is "action-name" or "application" or "name" or "css-classes") continue;
+                listed.Add(p.Name);
+                var choices = p.Type == "gboolean" ? new[] { "true", "false" } : p.Choices;
+                model.Add(p.Name, Category(p.Name), p.Description, () => UiDocument.Get(node, p.Name) ?? p.Default, p.Writable ? value => ui.Set(node, p.Name, value) : null, choices, p.Default);
+            }
+        foreach (var prop in node.Elements("property"))
+        {
+            var name = (string?)prop.Attribute("name") ?? "";
+            if (!listed.Add(name) || name == "") continue;
+            var editable = !prop.HasElements && !prop.Attributes().Any(a => a.Name.LocalName.StartsWith("bind-")) && name is not ("action-name" or "application" or "action-target");
+            model.Add(name, Category(name), "Existing XML property", () => prop.Value, editable ? value => ui.Set(node, name, value) : null);
+        }
+        foreach (var name in new[] { "width-request", "height-request", "margin-start", "margin-end", "margin-top", "margin-bottom", "halign", "valign", "hexpand", "vexpand", "visible", "sensitive" })
+            if (listed.Add(name)) model.Add(name, Category(name), "Common widget property; verify against the target toolkit", () => UiDocument.Get(node, name) ?? "", value => ui.Set(node, name, value), name is "halign" or "valign" ? ["fill", "start", "end", "center", "baseline"] : name is "visible" or "sensitive" or "hexpand" or "vexpand" ? ["true", "false"] : null);
+        if (UiDocument.ParentOf(node) is { } parent && UiDocument.EffectiveType(parent) == "GtkGrid")
+        {
+            var layout = ui.IsGtk3 ? node.Parent?.Element("packing") : node.Element("layout");
+            foreach (var name in ui.IsGtk3 ? new[] { "left-attach", "top-attach", "width", "height" } : new[] { "column", "row", "column-span", "row-span" })
+                model.Add("Grid " + name, "Container layout", "Grid child coordinates or span", () => (string?)layout?.Elements("property").FirstOrDefault(p => (string?)p.Attribute("name") == name) ?? (name is "width" or "height" or "column-span" or "row-span" ? "1" : "0"), value => ui.SetLayout(node, name, value));
+        }
+        if (frame?.Widgets.FirstOrDefault(w => w.Key == selection) is { } geometry)
+        {
+            model.Add("Allocated width", "Computed", "Native allocated size", () => geometry.Width.ToString("0.##"));
+            model.Add("Allocated height", "Computed", "Native allocated size", () => geometry.Height.ToString("0.##"));
+            model.Add("Runtime CSS classes", "Computed", "Classes reported by GTK", () => string.Join(" ", geometry.Classes));
+            model.Add("Foreground", "Computed", "Native style context foreground", () => geometry.Foreground);
+            model.Add("Font", "Computed", "Native Pango font description", () => geometry.Font);
+            model.Add("State", "Computed", "Native widget state flags", () => geometry.State);
+        }
+        properties.SelectedObject = model;
+    }
+    private static string Category(string name) => name.StartsWith("margin") || name.Contains("spacing") || name.Contains("align") || name.Contains("expand") || name.Contains("width") || name.Contains("height") || name == "orientation" ? "Layout" : name.Contains("accessible") || name.Contains("tooltip") ? "Accessibility" : "Appearance";
+    private void Insert(string type, string? key)
+    {
+        if (ui == null) { PreviewControl(); return; }
+        var parent = key == null ? null : ui.FindKey(key);
+        if (parent != null && UiDocument.EffectiveType(parent) is not ("GtkBox" or "GtkGrid" or "GtkOverlay" or "GtkWindow" or "GtkApplicationWindow" or "AdwApplicationWindow" or "AdwWindow" or "GtkScrolledWindow" or "GtkListBox" or "GtkFlowBox" or "GtkFixed" or "GtkHeaderBar" or "AdwHeaderBar" or "AdwPreferencesPage" or "AdwPreferencesGroup" or "AdwToolbarView" or "AdwNavigationPage" or "AdwBin" or "GtkFrame" or "GtkRevealer" or "GtkViewport")) parent = UiDocument.ParentOf(parent);
+        selection = ui.Add(type, parent);
+        RefreshDocument();
+    }
+    private void Duplicate() { if (ui != null && selection != null && ui.FindKey(selection) is { } node) { selection = ui.Duplicate(node); RefreshDocument(); } }
+    private void Delete() { if (ui != null && selection != null && ui.FindKey(selection) is { } node && MessageBox.Show(this, "Remove selected widget and its children? Existing code references are not updated.", Text, MessageBoxButtons.YesNo) == DialogResult.Yes) { ui.Delete(node); selection = null; RefreshDocument(); } }
+    private void Move(int direction) { if (ui != null && selection != null && ui.FindKey(selection) is { } node) { ui.Move(node, direction); selection = ui.KeyOf(node); RefreshDocument(); } }
+    private void CopyWidget() { if (ui != null && selection != null && ui.FindKey(selection) is { } node) Clipboard.SetText(node.ToString()); }
+    private void PasteWidget()
+    {
+        if (ui == null) return;
+        var text = Clipboard.GetText();
+        if (text.Contains("<!DOCTYPE", StringComparison.OrdinalIgnoreCase)) throw new FormatException("DTD is not allowed.");
+        var element = XElement.Parse(text, LoadOptions.PreserveWhitespace);
+        selection = ui.Paste(element, selection == null ? null : ui.FindKey(selection));
+        RefreshDocument();
+    }
+    private void ReparentWidget()
+    {
+        if (ui == null || selection == null || ui.FindKey(selection) is not { } node) return;
+        var candidates = ui.Objects.Where(n => n != node && !n.Ancestors().Contains(node)).ToArray();
+        using var dialog = new Form { Text = "Move widget to container", Width = 540, Height = 430, StartPosition = FormStartPosition.CenterParent };
+        var list = new ListBox { Dock = DockStyle.Fill };
+        list.Items.AddRange(candidates.Select(n => (object)(UiDocument.TypeOf(n) + " · " + UiDocument.IdOf(n))).ToArray());
+        var button = new Button { Text = "Move", Dock = DockStyle.Bottom, DialogResult = DialogResult.OK };
+        dialog.Controls.Add(list); dialog.Controls.Add(button); dialog.AcceptButton = button;
+        if (dialog.ShowDialog(this) == DialogResult.OK && list.SelectedIndex >= 0)
+        {
+            selection = ui.Reparent(node, candidates[list.SelectedIndex]);
+            RefreshDocument();
+        }
+    }
+    private void AddClassRule()
+    {
+        if (ui == null || selection == null || ui.FindKey(selection) is not { } node) return;
+        var name = Ask("CSS class", "custom-class");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Za-z_][A-Za-z0-9_-]*$")) throw new ArgumentException("Invalid CSS class name.");
+        ui.SetClasses(node, string.Join(" ", UiDocument.Classes(node).Append(name)));
+        var target = open.FirstOrDefault(d => IsCss(d.Path));
+        if (target != null) new Stylesheet(target).AddRule("." + name);
+    }
+    private void LoadStyles()
+    {
+        using var dialog = new OpenFileDialog { Filter = "GTK CSS|*.css", Multiselect = true };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        foreach (var path in dialog.FileNames) if (!styles.Contains(path)) styles.Add(path);
+        ScheduleRender();
+    }
+    private void ShowRule()
+    {
+        if (current == null || !IsCss(current.Path) || selectedRule < 0) return;
+        var css = new Stylesheet(current);
+        if (selectedRule >= css.Rules.Count) return;
+        var rule = css.Rules[selectedRule];
+        var model = new PropertyModel();
+        model.Add("Selector", "Identity", "CSS selector", () => rule.Selector);
+        var index = 0;
+        foreach (var declaration in rule.Declarations)
+        {
+            var name = declaration.Name;
+            var display = rule.Declarations.Count(d => d.Name == name) > 1 ? $"{name} ({++index})" : name;
+            model.Add(display, Category(name), "Raw GTK CSS value", () => declaration.Value, value => css.Set(declaration, value));
+        }
+        properties.SelectedObject = model;
+    }
+    private void ShowToken()
+    {
+        if (current == null || !IsCss(current.Path) || tokens.SelectedIndex < 0) return;
+        var css = new Stylesheet(current);
+        var token = css.Tokens[tokens.SelectedIndex];
+        var model = new PropertyModel();
+        model.Add("Name", "Token", "Named CSS color or custom property", () => token.Name);
+        model.Add("Value", "Token", "CSS token value", () => token.Value, value => css.Set(token, value));
+        properties.SelectedObject = model;
+    }
+    private void AddRule()
+    {
+        if (current == null || !IsCss(current.Path)) return;
+        var value = Ask("CSS selector", "button.suggested-action");
+        if (value != null) new Stylesheet(current).AddRule(value);
+    }
+    private void AddDeclaration()
+    {
+        if (current == null || !IsCss(current.Path) || selectedRule < 0) return;
+        var css = new Stylesheet(current);
+        var name = Ask("CSS property", "background-color");
+        if (name == null) return;
+        var value = Ask("CSS value", "#6366F1");
+        if (value != null) css.AddDeclaration(css.Rules[selectedRule], name, value);
+    }
+    private void EditColor()
+    {
+        if (current == null || !IsCss(current.Path)) return;
+        var css = new Stylesheet(current);
+        var token = tokens.SelectedIndex >= 0 ? css.Tokens[tokens.SelectedIndex] : null;
+        var declaration = token == null && selectedRule >= 0 ? css.Rules[selectedRule].Declarations.FirstOrDefault(d => d.Name == properties.SelectedGridItem?.Label) : null;
+        if (token == null && declaration == null) return;
+        using var dialog = new ColorDialog { FullOpen = true };
+        try { dialog.Color = ColorTranslator.FromHtml(token?.Value ?? declaration!.Value); } catch (Exception) { }
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var value = $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}";
+        if (token != null) css.Set(token, value); else css.Set(declaration!, value);
+    }
+    private string? Ask(string title, string value)
+    {
+        using var dialog = new Form { Text = title, Width = 480, Height = 150, StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false };
+        var box = new TextBox { Dock = DockStyle.Top, Text = value };
+        var button = new Button { Text = "OK", Dock = DockStyle.Bottom, DialogResult = DialogResult.OK };
+        dialog.Controls.Add(box); dialog.Controls.Add(button); dialog.AcceptButton = button;
+        return dialog.ShowDialog(this) == DialogResult.OK ? box.Text : null;
+    }
+    private void EditDesignRules()
+    {
+        using var dialog = new Form { Text = "Design system rules", Width = 560, Height = 440, StartPosition = FormStartPosition.CenterParent };
+        var grid = new PropertyGrid { Dock = DockStyle.Fill, SelectedObject = designRules };
+        dialog.Controls.Add(grid);
+        dialog.ShowDialog(this);
+        ValidateAll();
+    }
+    private void ValidateAll()
+    {
+        problems.Items.Clear();
+        foreach (var doc in open)
+        {
+            try { foreach (var problem in designRules.Check(doc)) problems.Items.Add(Path.GetFileName(doc.Path) + ": " + problem); }
+            catch (Exception e) { problems.Items.Add(Path.GetFileName(doc.Path) + ": " + e.Message); }
+        }
+    }
+    private void ValidateProject()
+    {
+        ValidateAll();
+        if (rootFolder == null) return;
+        foreach (var node in AllNodes(project.Nodes))
+        {
+            if (node.Tag is not string path || (!IsUi(path) && !IsCss(path)) || open.Any(d => d.Path == path)) continue;
+            try { foreach (var problem in designRules.Check(SourceDocument.Open(path))) problems.Items.Add(Path.GetFileName(path) + ": " + problem); }
+            catch (Exception e) { problems.Items.Add(path + ": " + e.Message); }
+        }
+    }
+    private void OpenGallery()
+    {
+        galleryType = null;
+        if (current == null || !IsCss(current.Path)) OpenPath(Path.Combine(AppContext.BaseDirectory, "samples", "widget-gallery.ui"));
+        else { views.SelectedIndex = 0; ScheduleRender(); }
+    }
+    private void PreviewControl()
+    {
+        if (toolbox.SelectedItem is not string type) return;
+        galleryType = type;
+        views.SelectedIndex = 0;
+        ScheduleRender();
+    }
+    private void Zoom(float delta) { canvas.Zoom = Math.Clamp(canvas.Zoom + delta, .25f, 3f); canvas.Invalidate(); }
+    private void LaunchShellPreview()
+    {
+        if (current == null || Path.GetExtension(current.Path).ToLowerInvariant() != ".css" || current.IsDirty || !Path.IsPathRooted(current.Path))
+            throw new InvalidOperationException("Open and save a GNOME Shell CSS file first.");
+        if (MessageBox.Show(this, "Launch an experimental nested GNOME Shell session using a disposable profile? This requires GNOME Shell 48 and a compatible Wayland environment. It does not modify the host theme.", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        var script = Path.Combine(AppContext.BaseDirectory, "renderers", "shell-preview", "launch.sh");
+        var info = new System.Diagnostics.ProcessStartInfo("wsl.exe") { UseShellExecute = false };
+        foreach (var argument in new[] { "-d", distribution.Text.Trim(), "--exec", "bash", "-c", "exec bash \"$(wslpath -a \"$1\")\" \"$(wslpath -a \"$2\")\"", "gnome-designer-shell", script, current.Path })
+            info.ArgumentList.Add(argument);
+        System.Diagnostics.Process.Start(info)?.Dispose();
+    }
+    private void ShellHelp() => MessageBox.Show(this, "GNOME Shell and GDM CSS can be opened and edited. Native St/Mutter and login screen previews require a separate GNOME session or Majoris VM; the GTK renderer cannot represent these accurately. See docs/PREVIEW.md.", Text);
+
+    private void ScheduleRender()
+    {
+        revision++;
+        debounce.Stop();
+        debounce.Start();
+    }
+    private async Task<RendererClient> GetRendererAsync()
+    {
+        var identity = distribution.Text.Trim() + ":" + toolkit.SelectedIndex;
+        if (renderer != null && rendererIdentity == identity) return renderer;
+        if (renderer != null) await renderer.DisposeAsync();
+        renderer = new RendererClient(distribution.Text.Trim(), toolkit.SelectedIndex == 1 ? 3 : 4);
+        rendererIdentity = identity;
+        renderer.Diagnostic += Log;
+        catalog.Clear();
+        return renderer;
+    }
+    private async Task ConnectAsync()
+    {
+        if (rendering) { renderPending = true; return; }
+        rendering = true;
+        try
+        {
+            status.Text = "Connecting to WSL...";
+            var client = await GetRendererAsync();
+            var types = await client.RequestAsync<WidgetType[]>(new { method = "catalog" });
+            catalog.Clear();
+            foreach (var type in types) catalog[type.Name] = type;
+            FillToolbox();
+            ShowWidget();
+            Log($"Connected: {types.Length} native widget types.");
+        }
+        catch (Exception e) { Log("Renderer: " + e.Message); }
+        finally { rendering = false; renderPending = false; ScheduleRender(); }
+    }
+    private async Task RenderAsync()
+    {
+        if (rendering) { renderPending = true; return; }
+        if (current == null && galleryType == null) return;
+        if (galleryType == null && current != null && !IsUi(current.Path) && !IsCss(current.Path)) return;
+        rendering = true;
+        var version = revision;
+        try
+        {
+            var client = await GetRendererAsync();
+            if (catalog.Count == 0)
+            {
+                var types = await client.RequestAsync<WidgetType[]>(new { method = "catalog" });
+                foreach (var type in types) catalog[type.Name] = type;
+                FillToolbox();
+            }
+            var gtk3 = toolkit.SelectedIndex == 1;
+            var previewDoc = current != null && IsUi(current.Path) ? current : open.LastOrDefault(d => IsUi(d.Path));
+            var xml = galleryType != null ? SingleWidgetXml(galleryType, gtk3) : previewDoc?.Text ?? (gtk3 ? SingleWidgetXml("GtkButton", true) : File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "widget-gallery.ui")));
+            var activeStyles = styles.Concat(current != null && Path.GetExtension(current.Path).Equals(".css", StringComparison.OrdinalIgnoreCase) ? new[] { current.Path } : []).Distinct().Select(path => new { path = Path.IsPathRooted(path) ? path : "", text = open.FirstOrDefault(d => d.Path == path)?.Text ?? File.ReadAllText(path) }).ToArray();
+            if (current != null && Path.GetExtension(current.Path).Equals(".scss", StringComparison.OrdinalIgnoreCase)) Log("SCSS editing is supported; compile it to CSS before loading into GTK.");
+            if (current != null && IsCss(current.Path) && (current.Path.Contains("gnome-shell", StringComparison.OrdinalIgnoreCase) || current.Path.Contains("gdm", StringComparison.OrdinalIgnoreCase)))
+            {
+                Log("Shell/GDM stylesheet: use a native GNOME session for an accurate preview.");
+                canvas.SetFrame(null);
+                return;
+            }
+            status.Text = "Rendering native GTK...";
+            var result = await client.RequestAsync<RenderFrame>(new { method = "render", xml, rootKey = galleryType == null && previewDoc == current ? RootKey(selection) : null, styles = activeStyles, dark = scheme.SelectedIndex == 1, width = int.TryParse(previewWidth.Text, out var w) ? w : 800, height = int.TryParse(previewHeight.Text, out var h) ? h : 600 });
+            if (version != revision || IsDisposed) return;
+            ApplyFrame(result);
+        }
+        catch (Exception e) { if (!IsDisposed) { Log("Preview: " + e.Message); canvas.SetFrame(null); } }
+        finally { rendering = false; if (renderPending) { renderPending = false; ScheduleRender(); } }
+    }
+    private static string SingleWidgetXml(string type, bool gtk3)
+    {
+        var node = new XElement("object", new XAttribute("class", type), new XAttribute("id", "sample"));
+        if (type is "GtkButton" or "GtkLabel" or "GtkCheckButton" or "GtkToggleButton") node.Add(new XElement("property", new XAttribute("name", "label"), type));
+        if (type == "GtkEntry") node.Add(new XElement("property", new XAttribute("name", "placeholder-text"), "Sample input"));
+        if (type == "GtkProgressBar") node.Add(new XElement("property", new XAttribute("name", "fraction"), "0.6"));
+        if (type == "GtkSwitch") node.Add(new XElement("property", new XAttribute("name", "active"), "true"));
+        if (type == "GtkListBox")
+            for (var index = 1; index <= 4; index++) node.Add(new XElement("child", new XElement("object", new XAttribute("class", "GtkLabel"), new XElement("property", new XAttribute("name", "label"), $"Sample item {index}"))));
+        return new XElement("interface", new XElement("requires", new XAttribute("lib", gtk3 ? "gtk+" : "gtk"), new XAttribute("version", gtk3 ? "3.24" : "4.0")), node).ToString();
+    }
+    private void ApplyFrame(RenderFrame result)
+    {
+        frame = result;
+        canvas.SetFrame(result);
+        if (galleryType == null) ShowWidget();
+        foreach (var warning in result.Warnings) { problems.Items.Add(warning); Log(warning); }
+        status.Text = $"Native preview · {result.Width} × {result.Height} · {result.Widgets.Length} widgets";
+    }
+    private async Task ForwardInputAsync(object request)
+    {
+        if (renderer == null || rendering || frame == null) return;
+        // The renderer client serializes press/release messages in order.
+        var version = revision;
+        try { var result = await renderer.RequestAsync<RenderFrame>(request); if (version == revision && !IsDisposed) ApplyFrame(result); }
+        catch (Exception e) { Log("Input: " + e.Message); }
+    }
+}

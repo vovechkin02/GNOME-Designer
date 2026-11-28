@@ -1,0 +1,7 @@
+{
+  "uuid": "preview@gnome-designer.local",
+  "name": "GNOME-Designer Preview Theme",
+  "description": "Applies a development stylesheet in a disposable nested session.",
+  "shell-version": ["48"],
+  "version": 1
+}

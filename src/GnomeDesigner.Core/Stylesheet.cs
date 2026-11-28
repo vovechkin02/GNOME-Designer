@@ -1,0 +1,142 @@
+using System.Text.RegularExpressions;
+
+namespace GnomeDesigner.Core;
+
+public sealed record Declaration(string Name, string Value, int ValueStart, int ValueLength);
+public sealed record StyleRule(string Selector, int Start, int Close, IReadOnlyList<Declaration> Declarations);
+public sealed record ColorToken(string Name, string Value, int Start, int Length);
+
+/// <summary>Locates editable GTK CSS declarations without rewriting surrounding source.</summary>
+public sealed class Stylesheet
+{
+    private readonly SourceDocument source;
+    public Stylesheet(SourceDocument source) => this.source = source;
+
+    public IReadOnlyList<StyleRule> Rules
+    {
+        get
+        {
+            var result = new List<StyleRule>();
+            var text = source.Text;
+            Scan(0, text.Length, result);
+            return result;
+        }
+    }
+
+    private void Scan(int start, int end, List<StyleRule> result)
+    {
+        var text = source.Text;
+        var segment = start;
+        for (var i = start; i < end; i++)
+        {
+            if (Skip(text, ref i))
+                continue;
+            if (text[i] == ';')
+                segment = i + 1;
+            if (text[i] != '{')
+                continue;
+            var close = FindClose(text, i, end);
+            if (close < 0)
+                throw new FormatException("Unclosed CSS rule.");
+            var selector = Regex.Replace(text[segment..i], @"/\*[\s\S]*?\*/", "").Trim();
+            if (selector.StartsWith('@'))
+                Scan(i + 1, close, result);
+            else if (selector.Length > 0)
+                result.Add(new StyleRule(selector, segment, close, ReadDeclarations(i + 1, close)));
+            i = close;
+            segment = i + 1;
+        }
+    }
+
+    private IReadOnlyList<Declaration> ReadDeclarations(int start, int end)
+    {
+        var text = source.Text;
+        var result = new List<Declaration>();
+        var segment = start;
+        var colon = -1;
+        var parentheses = 0;
+        for (var i = start; i <= end; i++)
+        {
+            if (i < end && Skip(text, ref i))
+                continue;
+            var c = i == end ? ';' : text[i];
+            if (c == '(') parentheses++;
+            if (c == ')') parentheses--;
+            if (parentheses == 0 && c == ':' && colon < 0) colon = i;
+            if (parentheses != 0 || c != ';') continue;
+            if (colon >= 0)
+            {
+                var name = Regex.Replace(text[segment..colon], @"/\*[\s\S]*?\*/", "").Trim();
+                var a = colon + 1;
+                var b = i;
+                while (a < b && char.IsWhiteSpace(text[a])) a++;
+                while (b > a && char.IsWhiteSpace(text[b - 1])) b--;
+                if (Regex.IsMatch(name, @"^[\w-]+$")) result.Add(new(name, text[a..b], a, b - a));
+            }
+            segment = i + 1;
+            colon = -1;
+        }
+        return result;
+    }
+
+    private static bool Skip(string text, ref int i)
+    {
+        if (text[i] == '/' && i + 1 < text.Length && text[i + 1] == '*')
+        {
+            var end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+            if (end < 0) throw new FormatException("Unclosed CSS comment.");
+            i = end + 1;
+            return true;
+        }
+        if (text[i] is not ('\'' or '"')) return false;
+        var quote = text[i];
+        while (++i < text.Length)
+        {
+            if (text[i] == '\\') i++;
+            else if (text[i] == quote) return true;
+        }
+        throw new FormatException("Unclosed CSS string.");
+    }
+
+    private static int FindClose(string text, int open, int end)
+    {
+        var depth = 1;
+        for (var i = open + 1; i < end; i++)
+        {
+            if (Skip(text, ref i)) continue;
+            if (text[i] == '{') depth++;
+            if (text[i] == '}' && --depth == 0) return i;
+        }
+        return -1;
+    }
+
+    public IReadOnlyList<ColorToken> Tokens => Regex.Matches(source.Text, @"@define-color\s+([\w-]+)\s+([^;]+);|(--[\w-]+)\s*:\s*([^;{}]+)(?=;|})")
+        .Cast<Match>().Where(m => !InsideComment(m.Index)).Select(m =>
+        {
+            var name = m.Groups[m.Groups[1].Success ? 1 : 3];
+            var value = m.Groups[m.Groups[1].Success ? 2 : 4];
+            return new ColorToken(name.Value, value.Value.Trim(), value.Index, value.Length);
+        }).ToArray();
+
+    private bool InsideComment(int offset) => source.Text.LastIndexOf("/*", offset, StringComparison.Ordinal) > source.Text.LastIndexOf("*/", offset, StringComparison.Ordinal);
+
+    public void Set(Declaration declaration, string value) => Replace(declaration.ValueStart, declaration.ValueLength, ValidateValue(value));
+    public void Set(ColorToken token, string value) => Replace(token.Start, token.Length, ValidateValue(value));
+    public void AddDeclaration(StyleRule rule, string name, string value)
+    {
+        if (!Regex.IsMatch(name, @"^[\w-]+$")) throw new ArgumentException("Invalid CSS property name.");
+        var prefix = source.Text[..rule.Close].TrimEnd().EndsWith(';') || rule.Declarations.Count == 0 ? "" : ";";
+        Replace(rule.Close, 0, $"{prefix}\n    {name}: {ValidateValue(value)};\n");
+    }
+    public void AddRule(string selector)
+    {
+        if (string.IsNullOrWhiteSpace(selector) || selector.IndexOfAny(['{', '}', ';']) >= 0) throw new ArgumentException("Invalid selector.");
+        source.Change(source.Text + $"\n{selector} {{\n}}\n");
+    }
+    private static string ValidateValue(string value)
+    {
+        if (value.IndexOfAny(['{', '}', ';']) >= 0) throw new ArgumentException("Use the source editor for complex CSS syntax.");
+        return value;
+    }
+    private void Replace(int start, int length, string value) => source.Change(source.Text.Remove(start, length).Insert(start, value));
+}

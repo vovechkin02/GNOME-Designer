@@ -1,0 +1,81 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace GnomeDesigner.Core;
+
+public sealed record WidgetProperty(string Name, string Type, string Default, string Description, bool Writable, string[] Choices);
+public sealed record WidgetType(string Name, string Parent, WidgetProperty[] Properties);
+public sealed record WidgetBounds(string Key, string Type, double X, double Y, double Width, double Height, string[] Classes, string Foreground, string Font, string State);
+public sealed record RenderFrame(string Png, int Width, int Height, WidgetBounds[] Widgets, string[] Warnings);
+
+/// <summary>Serializes requests to an isolated GTK process running in Debian WSL.</summary>
+public sealed class RendererClient : IAsyncDisposable
+{
+    private Process? process;
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly string distribution;
+    private readonly int toolkit;
+    public event Action<string>? Diagnostic;
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+
+    public RendererClient(string distribution, int toolkit)
+    {
+        this.distribution = distribution;
+        this.toolkit = toolkit;
+    }
+
+    private Process Start()
+    {
+        var script = Path.Combine(AppContext.BaseDirectory, "renderers", "gtk_renderer.py");
+        var info = new ProcessStartInfo("wsl.exe") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (var arg in new[] { "-d", distribution, "--exec", "bash", "-c", "exec xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' env GDK_BACKEND=x11 /usr/bin/python3 \"$(wslpath -a \"$1\")\" --gtk \"$2\"", "gnome-designer", script, toolkit.ToString() })
+            info.ArgumentList.Add(arg);
+        var p = Process.Start(info) ?? throw new IOException("Unable to start WSL renderer.");
+        p.ErrorDataReceived += (_, e) => { if (e.Data != null) Diagnostic?.Invoke(e.Data); };
+        p.BeginErrorReadLine();
+        return p;
+    }
+
+    public async Task<T> RequestAsync<T>(object request, CancellationToken cancellation = default) where T : class
+    {
+        await gate.WaitAsync(cancellation);
+        try
+        {
+            if (process == null || process.HasExited)
+            {
+                process?.Dispose();
+                process = Start();
+            }
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request, Options).AsMemory(), timeout.Token);
+            await process.StandardInput.FlushAsync(timeout.Token);
+            var line = await process.StandardOutput.ReadLineAsync(timeout.Token) ?? throw new IOException("GTK renderer exited. Check WSL and renderer dependencies.");
+            using var json = JsonDocument.Parse(line);
+            if (json.RootElement.TryGetProperty("error", out var error))
+                throw new InvalidOperationException(error.GetString());
+            return json.RootElement.GetProperty("result").Deserialize<T>(Options) ?? throw new IOException("Empty renderer response.");
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException or JsonException)
+        {
+            Stop();
+            throw;
+        }
+        finally { gate.Release(); }
+    }
+
+    private void Stop()
+    {
+        if (process == null) return;
+        try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { }
+        process.Dispose();
+        process = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await gate.WaitAsync();
+        try { Stop(); }
+        finally { gate.Release(); }
+    }
+}

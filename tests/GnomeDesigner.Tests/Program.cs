@@ -1,0 +1,134 @@
+using System.Xml.Linq;
+using GnomeDesigner.Core;
+
+namespace GnomeDesigner.Tests;
+
+internal static class Program
+{
+    private static int Main()
+    {
+        var tests = new Action[] { XmlRoundTrip, UndoRedo, TemplatePreservation, GridLayout, MoveAndDuplicate, CssEdits, CssErrors, DesignValidation, ConflictDetection };
+        var failed = 0;
+        foreach (var test in tests)
+        {
+            try { test(); Console.WriteLine($"PASS {test.Method.Name}"); }
+            catch (Exception e) { failed++; Console.Error.WriteLine($"FAIL {test.Method.Name}: {e.Message}"); }
+        }
+        Console.WriteLine($"{tests.Length - failed}/{tests.Length} passed");
+        return failed == 0 ? 0 : 1;
+    }
+
+    private static void Require(bool value, string message)
+    {
+        if (!value) throw new InvalidOperationException(message);
+    }
+
+    private static SourceDocument Sample() => new("test.ui", """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <interface>
+          <!-- Preserve this comment -->
+          <requires lib="gtk" version="4.0"/>
+          <object class="GtkBox" id="box">
+            <child><object class="GtkButton" id="button"><property name="label" translatable="yes">Hello</property><signal name="clicked" handler="on_clicked"/></object></child>
+            <child><object class="GtkGrid" id="grid"/></child>
+          </object>
+        </interface>
+        """);
+
+    private static void XmlRoundTrip()
+    {
+        var source = Sample();
+        var original = source.Text;
+        var ui = new UiDocument(source);
+        Require(source.Text == original, "Reading altered source.");
+        ui.Set(ui.Objects[1], "label", "Hello & goodbye");
+        Require(source.Text.Contains("Hello &amp; goodbye"), "Text escaping failed.");
+        Require(source.Text.Contains("on_clicked") && source.Text.Contains("Preserve this comment") && source.Text.Contains("translatable=\"yes\""), "Unedited content was lost.");
+        Require(UiDocument.Get(new UiDocument(source).Objects[1], "label") == "Hello & goodbye", "Semantic round trip failed.");
+    }
+
+    private static void UndoRedo()
+    {
+        var source = Sample();
+        var original = source.Text;
+        var ui = new UiDocument(source);
+        ui.Set(ui.Objects[1], "label", "changed");
+        var edited = source.Text;
+        source.Undo(); Require(source.Text == original && !source.IsDirty, "Undo failed.");
+        source.Redo(); Require(source.Text == edited && source.IsDirty, "Redo failed.");
+    }
+
+    private static void TemplatePreservation()
+    {
+        var source = new SourceDocument("template.ui", "<interface><template class=\"MyWidget\" parent=\"GtkBox\"><property name=\"spacing\">8</property><property name=\"visible\" bind-source=\"model\" bind-property=\"visible\"/></template></interface>");
+        var ui = new UiDocument(source);
+        ui.Set(ui.Objects[0], "spacing", "16");
+        Require(source.Text.Contains("class=\"MyWidget\"") && source.Text.Contains("bind-source"), "Template metadata lost.");
+        try { ui.Set(ui.Objects[0], "visible", "true"); throw new Exception("Bound property was overwritten."); } catch (InvalidOperationException) { }
+    }
+
+    private static void GridLayout()
+    {
+        foreach (var version in new[] { 3, 4 })
+        {
+            var source = new SourceDocument("grid.ui", $"<interface><requires lib=\"{(version == 3 ? "gtk+" : "gtk")}\" version=\"{version}.0\"/><object class=\"GtkGrid\" id=\"grid\"/></interface>");
+            var ui = new UiDocument(source);
+            var key = ui.Add("GtkButton", ui.Objects[0]);
+            ui.SetLayout(ui.FindKey(key)!, version == 3 ? "left-attach" : "column", "2");
+            Require(source.Text.Contains(version == 3 ? "<packing>" : "<layout>"), "Incorrect layout wrapper.");
+            Require(source.Text.Contains(version == 3 ? "name=\"left-attach\">2" : "name=\"column\">2"), "Grid position missing.");
+        }
+    }
+
+    private static void MoveAndDuplicate()
+    {
+        var source = Sample();
+        var ui = new UiDocument(source);
+        var copy = ui.FindKey(ui.Duplicate(ui.Objects[1]))!;
+        Require(UiDocument.IdOf(copy) != "button", "Duplicate ID.");
+        var grid = ui.Objects.First(n => UiDocument.IdOf(n) == "grid");
+        var moved = ui.FindKey(ui.Reparent(copy, grid))!;
+        Require(UiDocument.ParentOf(moved) == grid, "Reparent failed.");
+        Require(ui.Objects.Select(UiDocument.IdOf).Distinct().Count() == ui.Objects.Count, "Duplicate identifiers.");
+    }
+
+    private static void CssEdits()
+    {
+        var source = new SourceDocument("theme.css", "/* keep */\n@define-color accent #123456;\nbutton:hover { color: @accent; background-image: url(\"a;b.svg\"); padding: 4px; }\n@media (prefers-color-scheme: dark) { button {color: white;} }");
+        var css = new Stylesheet(source);
+        Require(css.Rules.Count == 2 && css.Rules[0].Declarations.Count == 3, "CSS rule scanning failed.");
+        css.Set(css.Tokens[0], "#6366F1");
+        css.Set(css.Rules[0].Declarations[2], "8px");
+        css.AddDeclaration(css.Rules[0], "border-radius", "8px");
+        Require(source.Text.Contains("/* keep */") && source.Text.Contains("a;b.svg") && source.Text.Contains("padding: 8px") && source.Text.Contains("#6366F1"), "CSS edits lost source.");
+    }
+
+    private static void CssErrors()
+    {
+        try { _ = new Stylesheet(new SourceDocument("broken.css", "button {color: red;")).Rules; throw new Exception("Unclosed rule accepted."); } catch (FormatException) { }
+    }
+
+    private static void DesignValidation()
+    {
+        var source = new SourceDocument("theme.css", "button { padding: 13px; border-radius: 5px; transition-duration: 170ms; }");
+        Require(new DesignRules().Check(source).Count() == 3, "Expected three design warnings.");
+    }
+
+    private static void ConflictDetection()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ui");
+        try
+        {
+            File.WriteAllText(path, Sample().Text);
+            var doc = SourceDocument.Open(path);
+            var bytes = File.ReadAllBytes(path);
+            doc.Save();
+            Require(bytes.SequenceEqual(File.ReadAllBytes(path)), "No-op save changed bytes.");
+            doc.Change("changed");
+            File.WriteAllText(path, "external");
+            try { doc.Save(); throw new Exception("External edit was overwritten."); } catch (IOException) { }
+            Require(File.ReadAllText(path) == "external", "External content lost.");
+        }
+        finally { File.Delete(path); }
+    }
+}

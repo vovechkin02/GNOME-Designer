@@ -1,1 +1,9 @@
-<Solution />
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GnomeDesigner.Core/GnomeDesigner.Core.csproj" />
+    <Project Path="src/GnomeDesigner.WinForms/GnomeDesigner.WinForms.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GnomeDesigner.Tests/GnomeDesigner.Tests.csproj" />
+  </Folder>
+</Solution>

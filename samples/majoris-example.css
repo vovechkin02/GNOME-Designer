@@ -1,0 +1,11 @@
+/* Example only: load the actual Majoris theme to edit production styles. */
+@define-color majoris_primary #6366F1;
+button {
+    border-radius: 8px;
+    padding: 4px 16px;
+    transition-duration: 128ms;
+}
+button.suggested-action {
+    background-color: @majoris_primary;
+    color: white;
+}

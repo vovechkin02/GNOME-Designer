@@ -1,0 +1,16 @@
+PASS Python syntax: renderers/gtk_renderer.py
+PASS Python syntax: tests/test_renderer.py
+PASS shell syntax: renderers/shell-preview/launch.sh
+PASS shell syntax: tools/install-renderers.sh
+PASS XML syntax: src/GnomeDesigner.Core/GnomeDesigner.Core.csproj
+PASS XML syntax: src/GnomeDesigner.WinForms/GnomeDesigner.WinForms.csproj
+PASS XML syntax: tests/GnomeDesigner.Tests/GnomeDesigner.Tests.csproj
+PASS XML syntax: Directory.Build.props
+PASS XML syntax: GNOME-Designer.slnx
+PASS XML syntax: samples/widget-gallery.ui
+PASS JSON syntax: renderers/shell-preview/metadata.json
+PASS solution project reference: src/GnomeDesigner.Core/GnomeDesigner.Core.csproj
+PASS solution project reference: src/GnomeDesigner.WinForms/GnomeDesigner.WinForms.csproj
+PASS solution project reference: tests/GnomeDesigner.Tests/GnomeDesigner.Tests.csproj
+NOT RUN: .NET 11 build and core tests (SDK not installed)
+NOT RUN: GTK3, GTK4, GNOME Shell runtime tests (dependencies not installed)

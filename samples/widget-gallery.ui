@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkWindow" id="gallery">
+    <property name="default-width">640</property>
+    <property name="default-height">500</property>
+    <property name="title">Control Gallery</property>
+    <child>
+      <object class="GtkBox" id="gallery_box">
+        <property name="orientation">vertical</property>
+        <property name="spacing">16</property>
+        <property name="margin-start">16</property>
+        <property name="margin-end">16</property>
+        <property name="margin-top">16</property>
+        <property name="margin-bottom">16</property>
+        <child><object class="GtkLabel" id="heading"><property name="label">GNOME-Designer Control Gallery</property><style><class name="title-1"/></style></object></child>
+        <child><object class="GtkButton" id="standard"><property name="label">Standard</property></object></child>
+        <child><object class="GtkButton" id="primary"><property name="label">Primary action</property><style><class name="suggested-action"/></style></object></child>
+        <child><object class="GtkButton" id="disabled"><property name="label">Disabled</property><property name="sensitive">false</property></object></child>
+        <child><object class="GtkEntry" id="entry"><property name="placeholder-text">Sample input</property></object></child>
+        <child><object class="GtkCheckButton" id="check"><property name="label">Selected</property><property name="active">true</property></object></child>
+        <child><object class="GtkSwitch" id="switch"><property name="active">true</property><property name="halign">start</property></object></child>
+        <child><object class="GtkProgressBar" id="progress"><property name="fraction">0.6</property><property name="show-text">true</property></object></child>
+      </object>
+    </child>
+  </object>
+</interface>
