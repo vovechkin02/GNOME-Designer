@@ -1,4 +1,4 @@
-# GNOME-Designer 0.6.0
+# GNOME-Designer 0.7.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,16 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.6.0
+## New in 0.7.0
+
+- **Theme token workspace:** repository-wide GTK named colors, CSS custom properties and simple Sass variables; exact definition/reference locations, static import diagnostics and transitive dependency/impact analysis.
+- **Variant editing:** explicit Shared/Light/Dark file assignments, source-backed aliases, light/dark swatches and opaque contrast estimates, batch editing, color picker, and explicit counterpart synchronization.
+- **Refactoring:** conservative cross-file rename with collision/unsupported-syntax guards, staged multi-file undo/redo, source review and conflict-aware application to open documents. Save separately.
+- **Native preview:** optional scheme filtering of explicitly loaded GTK entry stylesheets; source-level analysis does not replace native cascade validation.
+
+Open a repository and choose Theme > Theme token workspace. See [Theme tokens](docs/THEME-TOKENS.md) for the workflow, samples and limitations.
+
+## Previously in 0.6.0
 
 - **SVG Designer:** create or open SVG documents, select vector elements on a native librsvg preview, inspect the element hierarchy and edit presentation/geometry attributes.
 - **Drawing:** rectangles, ellipses, circles, lines, polygons, polylines, line paths, cubic and quadratic Bézier curves and elliptical arcs. Extend an open path, close/reopen it, convert shapes to paths, move anchors and control handles, split curves/arcs and delete nodes.

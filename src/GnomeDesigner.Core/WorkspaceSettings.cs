@@ -13,6 +13,8 @@ public sealed class WorkspaceSettings
     public string Width { get; set; } = "800";
     public string Height { get; set; } = "600";
     public Dictionary<string, string> DockLocations { get; set; } = new();
+    public bool FilterPreviewByTokenVariant { get; set; }
+    public Dictionary<string, ThemeVariant> TokenVariants { get; set; } = new(ThemeTokenGraph.PathComparer);
     public Dictionary<string, int[]> Floating { get; set; } = new();
 
     public static string PathName => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GNOME-Designer", "workspace.json");
@@ -20,7 +22,9 @@ public sealed class WorkspaceSettings
     public static WorkspaceSettings Load()
     {
         if (!File.Exists(PathName)) return new();
-        return JsonSerializer.Deserialize<WorkspaceSettings>(File.ReadAllText(PathName)) ?? new();
+        var settings = JsonSerializer.Deserialize<WorkspaceSettings>(File.ReadAllText(PathName)) ?? new();
+        settings.TokenVariants = new(settings.TokenVariants, ThemeTokenGraph.PathComparer);
+        return settings;
     }
 
     public void Save()

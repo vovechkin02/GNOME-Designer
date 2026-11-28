@@ -62,14 +62,20 @@ public sealed class SourceDocument
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Rejects edits based on a changed or removed original disk snapshot.</summary>
+    public void EnsureUnchangedOnDisk()
+    {
+        if (originalBytes != null && (!File.Exists(Path) || !File.ReadAllBytes(Path).AsSpan().SequenceEqual(originalBytes)))
+            throw new IOException("The file was changed outside GNOME-Designer. Save As or reopen it: " + Path);
+    }
+
     public void Save(string? destination = null)
     {
         var target = destination ?? Path;
         if (string.IsNullOrWhiteSpace(target))
             throw new InvalidOperationException("Choose a destination first.");
         var same = string.Equals(System.IO.Path.GetFullPath(target), System.IO.Path.GetFullPath(Path.Length == 0 ? target : Path), StringComparison.OrdinalIgnoreCase);
-        if (same && originalBytes != null && (!File.Exists(target) || !File.ReadAllBytes(target).AsSpan().SequenceEqual(originalBytes)))
-            throw new IOException("The file was changed outside GNOME-Designer. Save As or reopen it.");
+        if (same) EnsureUnchangedOnDisk();
         if (same && !IsDirty && originalBytes != null)
             return;
         var bytes = encoding.GetPreamble().Concat(encoding.GetBytes(Text)).ToArray();

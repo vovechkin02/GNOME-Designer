@@ -110,18 +110,18 @@ public sealed class Stylesheet
         return -1;
     }
 
-    public IReadOnlyList<ColorToken> Tokens => Regex.Matches(source.Text, @"@define-color\s+([\w-]+)\s+([^;]+);|(--[\w-]+)\s*:\s*([^;{}]+)(?=;|})")
-        .Cast<Match>().Where(m => !InsideComment(m.Index)).Select(m =>
-        {
-            var name = m.Groups[m.Groups[1].Success ? 1 : 3];
-            var value = m.Groups[m.Groups[1].Success ? 2 : 4];
-            return new ColorToken(name.Value, value.Value.Trim(), value.Index, value.Length);
-        }).ToArray();
-
-    private bool InsideComment(int offset) => source.Text.LastIndexOf("/*", offset, StringComparison.Ordinal) > source.Text.LastIndexOf("*/", offset, StringComparison.Ordinal);
+    public IReadOnlyList<ColorToken> Tokens => new ThemeTokenScanner(new ThemeTokenFile(source.Path, source.Text)).Occurrences
+        .Where(o => o.IsDefinition).Select(o => new ColorToken(o.Key.Name, o.Value, o.ValueStart, o.ValueLength)).ToArray();
 
     public void Set(Declaration declaration, string value) => Replace(declaration.ValueStart, declaration.ValueLength, ValidateValue(value));
-    public void Set(ColorToken token, string value) => Replace(token.Start, token.Length, ValidateValue(value));
+    public void Set(ColorToken token, string value)
+    {
+        var graph = new ThemeTokenGraph([new(source.Path, source.Text)]);
+        var definition = graph.Occurrences.SingleOrDefault(o => o.IsDefinition && o.Key.Name == token.Name && o.ValueStart == token.Start && o.ValueLength == token.Length && o.Value == token.Value)
+            ?? throw new InvalidOperationException("Token definition changed; select it again.");
+        var change = graph.SetValues([definition], value).SingleOrDefault();
+        if (change != null) source.Change(change.After);
+    }
     public void AddDeclaration(StyleRule rule, string name, string value)
     {
         if (!Regex.IsMatch(name, @"^[\w-]+$")) throw new ArgumentException("Invalid CSS property name.");

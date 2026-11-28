@@ -1,6 +1,6 @@
-# GNOME-Designer 0.6.0 feature coverage
+# GNOME-Designer 0.7.0 feature coverage
 
-Source inventory, not runtime qualification. Existing 0.5.0 functionality is retained; this pass adds the visual SVG editor. See VERIFICATION.md for actual checks.
+Source inventory, not runtime qualification. Existing 0.6.0 functionality is retained; this pass adds the repository token workspace. See VERIFICATION.md for actual checks.
 
 | Area | Current implementation | Remaining limitations |
 |---|---|---|
@@ -9,7 +9,7 @@ Source inventory, not runtime qualification. Existing 0.5.0 functionality is ret
 | XML | Undoable edits and source-preserving semantic handling | LINQ to XML may normalize lexical formatting; wrapper IDs are not updated in application code |
 | PropertyGrid | Native ranges, construct-only properties, enum/flag choices, references, color/font editors, child layout fields and native style metrics | Full flags/object graph editing and exhaustive dynamic layout metadata |
 | CSS | Property catalog, native parsing diagnostics, simple/descendant/child selector candidates, potentially inherited/conditional candidates, native computed metrics and native CSS node/style dump | Candidate matching is not an authoritative cascade; provider precedence, sibling/structural selectors, full source provenance, and structured parsing of all native computed values are not complete |
-| Design system | Persistent rules, token usage, typography and conservative numeric correction | Semantic token graph and cross-file refactoring |
+| Design system | Persistent rules, typography, numeric correction, repository token graph, imports, staged cross-file rename, explicit variant assignments, alias linking, swatches, contrast estimates, variant sync, opt-in GTK preview filtering | Full Sass compiler/cascade and escaped identifiers, native color function evaluation, generated source and external language references, imported unsaved CSS staging |
 | Gallery | State matrix, RTL, supported sample models, GTK3/4 and light/dark comparisons | Exhaustive widget/state and DPI/high-contrast matrices |
 | Native preview | GResources, explicit substitution adapters, trusted GI control loading and native catalog registration, widget ancestry and diagnostic style inspection | Actual Majoris custom libraries must expose compatible GI classes and be qualified; templates, popups, IME and compositor limitations remain |
 | Desktop | Integrated native screenshot canvas, synchronized St/Clutter actor tree, geometry selection, native metrics, live unsaved CSS overlays, actor-based selector editor, native stock scene controls, opt-in pointer interaction, trusted extension loading, capture export and supervised private profile | Native runtime not qualified; geometry hit testing is approximate, keyboard/IME forwarding, full Shell theme replacement, extension-specific scene adapters, VM/GDM/lock-screen preview now uses a separate libvirt canvas (below) |
@@ -27,3 +27,5 @@ The Shell canvas uses a separate GJS extension and Python supervisor. Frames and
 The VM canvas uses the fixed QEMU guest-agent helper only in an explicitly provisioned snapshot-backed guest. GDM restart is disruptive; the rollback timer restores the file on disk, not running Shell resources. No host theme changes, VM provisioning or authentication automation. See [VM setup](VM-PREVIEW.md).
 
 SVG editing is semantic and source-backed. Native librsvg performs the styled render; editor overlays use explicit SVG geometry and transform attributes. They do not reproduce the native CSS cascade, filters, clipping, or arbitrary nested SVG coordinate systems. See [SVG Designer](SVG-DESIGNER.md).
+
+Theme token analysis is lexical and source-backed; it is not an authoritative cascade or a Sass evaluator. Scope membership and variants are explicitly chosen. Batch changes are staged, then applied to open documents with individual undo and explicit save. See [Theme tokens](THEME-TOKENS.md).

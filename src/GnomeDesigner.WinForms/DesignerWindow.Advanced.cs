@@ -139,7 +139,7 @@ internal sealed partial class DesignerWindow
     {
         if (current == null || !IsCss(current.Path) || tokens.SelectedIndex < 0) return;
         var token = new Stylesheet(current).Tokens[tokens.SelectedIndex];
-        ShowText("Token references: " + token.Name, string.Join(Environment.NewLine, CssInspection.References(ActiveSheets(), token.Name)));
+        OpenTokenWorkspace(new ThemeTokenKey(token.Name.StartsWith("--") ? ThemeTokenKind.CustomProperty : token.Name.StartsWith('$') ? ThemeTokenKind.SassVariable : ThemeTokenKind.GtkColor, token.Name));
     }
 
     private void ShowText(string title, string text)
@@ -177,11 +177,12 @@ internal sealed partial class DesignerWindow
             var mode = Ask("Comparison: toolkit or scheme", "scheme");
             if (mode is not ("toolkit" or "scheme")) return;
             var gtk3 = toolkit.SelectedIndex == 1;
-            var sheets = ActiveSheets().Select(d => new { path = Path.IsPathRooted(d.Path) ? d.Path : "", text = d.Text }).ToArray();
+            var sheets = PreviewThemeSheets(false);
+            var rightSheets = PreviewThemeSheets(mode == "scheme");
             await using var left = new RendererClient(distribution.Text.Trim(), mode == "toolkit" ? 3 : gtk3 ? 3 : 4);
             await using var right = new RendererClient(distribution.Text.Trim(), mode == "toolkit" ? 4 : gtk3 ? 3 : 4);
             var a = await left.RequestAsync<RenderFrame>(new { method = "render", xml = SingleWidgetXml(type, mode == "toolkit" || gtk3), styles = sheets, nativeControls, adapters, gallery = true, width = 420, height = 320, dark = false });
-            var b = await right.RequestAsync<RenderFrame>(new { method = "render", xml = SingleWidgetXml(type, mode != "toolkit" && gtk3), styles = sheets, nativeControls, adapters, gallery = true, width = 420, height = 320, dark = mode == "scheme" });
+            var b = await right.RequestAsync<RenderFrame>(new { method = "render", xml = SingleWidgetXml(type, mode != "toolkit" && gtk3), styles = rightSheets, nativeControls, adapters, gallery = true, width = 420, height = 320, dark = mode == "scheme" });
             using var form = new Form { Text = mode == "toolkit" ? "GTK3 / GTK4 comparison" : "Light / dark comparison", Width = 1000, Height = 520, StartPosition = FormStartPosition.CenterParent };
             var split = Split(Orientation.Vertical, 490, 990, 490); form.Controls.Add(split);
             var first = new PreviewCanvas { Dock = DockStyle.Fill }; first.SetFrame(a); split.Panel1.Controls.Add(first);

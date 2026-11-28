@@ -1,14 +1,15 @@
-GNOME-Designer 0.6.0 packaging checks
+GNOME-Designer 0.7.0 packaging checks
 PASS: Python AST parsing of renderers, supervisor, VM bridge/helper, tools and tests.
 PASS: JSON parsing of manifests and configuration.
-PASS: XML parsing of solution, projects, props, UI files and SVG sample.
-PASS: Solution and project references resolve.
+PASS: XML parsing of solution, projects, props, UI files and SVG samples.
+PASS: Solution and project references resolve; .NET 11 target and 0.7.0 release metadata retained.
 PASS: Shell syntax (bash -n) and JavaScript module syntax (node --input-type=module --check).
-PASS: 2 native SVG smoke tests via installed librsvg shared library and Cairo: requested dimensions, visible relative PNG resource with sibling staging (matches direct PNG and embedded data).
+PASS: 2 native SVG smoke tests via installed librsvg shared library and Cairo.
 PASS: 7 Shell supervisor tests.
-PASS: 2 existing visual suite tests (real ImageMagick comparison and mocked frame/baseline workflow).
+PASS: 2 visual suite tests (real ImageMagick comparison and mocked frame/baseline workflow).
 PASS: 11 VM tests (mocked transport and theme transactions).
 SKIPPED: 1 real GResource extraction/rebuild test (GLib command-line tools unavailable).
-NOT RUN: .NET 11 compilation and 31 C# core regression tests (including 10 new SVG cases; SDK unavailable).
-NOT RUN: Actual WinForms SVG interaction, rsvg-convert CLI/WSL transport, native GTK3/GTK4 worker integration, GNOME Shell, actual Majoris extensions or controls, libvirt/QEMU VM and GDM/lock-screen execution.
-Native SVG shared-library smoke tests are independent of the C# implementation and do not qualify the editor.
+PASS: 41 registered C# test cases, including 10 new token cases; test registration checked only.
+NOT RUN: .NET 11 compilation or any C# tests (SDK unavailable). New token scanner, graph, WinForms workspace, edits, refactoring and scheme preview filtering remain unqualified.
+NOT RUN: Actual WinForms interaction, WSL preview transport, GTK3/GTK4 worker integration, GNOME Shell, actual Majoris extensions or controls, libvirt/QEMU VM and GDM/lock-screen execution.
+Independent Python and native SVG smoke tests do not qualify the C# implementation.

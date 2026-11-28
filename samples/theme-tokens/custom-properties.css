@@ -1,0 +1,7 @@
+/* Separate GTK4 CSS custom-property example (native support depends on toolkit version). */
+:root {
+    --brand: #6366F1;
+    --action: var(--brand);
+    --action-text: #FFFFFF;
+}
+button.suggested-action { background-color: var(--action); color: var(--action-text); }

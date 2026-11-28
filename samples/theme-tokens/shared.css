@@ -1,0 +1,12 @@
+/* Shared semantic relationships: definitions of surface and text are in the selected variant. */
+@define-color primary #6366F1;
+@define-color foreground @theme_text;
+@define-color background @theme_surface;
+@define-color primary_hover shade(@primary, 0.9);
+button {
+    color: @foreground;
+    background-color: @background;
+    border-radius: 8px;
+}
+button.suggested-action { background-color: @primary; color: white; }
+button.suggested-action:hover { background-color: @primary_hover; }

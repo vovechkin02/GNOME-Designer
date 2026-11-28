@@ -1,4 +1,4 @@
-# Verification checklist — 0.6.0
+# Verification checklist — 0.7.0
 
 ## Verified in source packaging environment
 
@@ -6,7 +6,7 @@ See `STATIC-CHECKS.txt` for the actual checks. Python, shell, JavaScript module,
 
 ## Windows and WSL acceptance
 
-1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 21 core tests pass and the solution builds without errors.
+1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 41 core tests pass and the solution builds without errors.
 2. In Debian 13 WSL run `bash tools/install-renderers.sh` and `/usr/bin/python3 tests/test_renderer.py`. Confirm GTK3 and GTK4 capture, widget parent metadata, adapter substitution, disabled state, input, CSS ancestry, computed box metrics and native CSS tree dump.
 3. Launch the app; open the sample gallery; connect GTK4. Float each panel group, close/reopen to dock, restart and verify persisted split sizes and floating bounds. Toggle split view.
 4. Open an actual Majoris XML UI. Ctrl-click siblings, change a common margin, undo, wrap consecutive GtkBox children, drag a toolbox widget between siblings, and inspect the saved XML for preserved signals and resources. Test GtkPaned and GtkCenterBox in GTK4 and GtkPaned in GTK3.
@@ -52,3 +52,10 @@ Record Windows build output, native test results, target toolkit versions and ob
 5. Test nonzero viewBox origin, letterboxing, `preserveAspectRatio="none"` and `slice`, negative coordinates, relative shorthand, multiple subpaths, physical viewport units and unusual sizes. Test relative raster asset staging and original source preservation. Native render is authoritative; record overlay mismatches with CSS geometry, nested viewports and masks as unsupported.
 6. File > New SVG; save to a new file, reopen and export PNG. Verify zoomed view does not affect export dimensions, close the modal while rendering, and ensure temporary sibling files are removed on success/failure. Verify regular image/font preview is unchanged.
 7. Run `/usr/bin/python3 tests/test_svg_preview.py` in Debian with librsvg2-bin. These native smoke tests do not exercise the C# renderer transport or WinForms interaction.
+
+## Additional 0.7.0 acceptance
+
+- Run the 41 C# regression cases. The 10 new cases cover lexical masking and source offsets, variants and transitive dependencies, missing/ambiguous/cyclic references, cross-file rename and import resolution, namespace separation and collisions, unsupported syntax rejection, batch editing and alias creation, color/contrast, stale document snapshots, scope discovery and external disk conflicts.
+- Open the sample token repository and follow THEME-TOKENS.md. Assign Shared/Light/Dark files, inspect aliases and dependents, compare contrast, rename a token, synchronize its counterpart, undo/redo and review each affected file. Verify cancel leaves the files unchanged and Apply opens dirty documents without saving. Save and reopen only after reviewing all sources.
+- Test malformed CSS, missing imports, quoted token-like text, Sass namespaces/interpolation and name collisions. Verify unsafe renames are rejected and unsupported expressions remain unresolved.
+- Load the intended GTK entry stylesheets and enable preview variant filtering. Verify the light/dark native previews and comparison use the expected provider lists, including unsaved direct CSS. Save imported files and compile SCSS as required. Test GTK3 and GTK4 separately; no native runtime claim until verified.
