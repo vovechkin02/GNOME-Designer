@@ -2,6 +2,12 @@
   "disposable": true,
   "domainUuid": "00000000-0000-0000-0000-000000000000",
   "themeTarget": "/usr/share/gnome-shell/gnome-shell-theme.gresource",
-  "cssMembers": ["/org/gnome/shell/theme/gnome-shell-dark.css"],
-  "mode": "append"
+  "cssMembers": [
+    "/org/gnome/shell/theme/gnome-shell-dark.css"
+  ],
+  "mode": "append",
+  "allowActorInspection": false,
+  "allowInput": false,
+  "allowSnapshots": false,
+  "assetMembers": []
 }

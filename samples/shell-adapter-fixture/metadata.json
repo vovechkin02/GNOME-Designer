@@ -1,0 +1,7 @@
+{
+  "uuid": "shell-adapter-fixture@gnome-designer.local",
+  "name": "GNOME-Designer Shell Adapter Fixture",
+  "description": "Disposable native St components for designer acceptance checks; not the Majoris production extension.",
+  "shell-version": ["48"],
+  "version": 1
+}

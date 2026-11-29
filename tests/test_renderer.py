@@ -4,6 +4,7 @@ import base64
 import json
 import pathlib
 import subprocess
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -50,6 +51,20 @@ class RendererTest(unittest.TestCase):
                                          {'path': '', 'sourcePath': 'second.css', 'priority': 900, 'text': 'button {color: #0000ff;}'}]})
             button_bounds = next(w for w in result['widgets'] if w['key'] == 'n1')
             self.assertIn(button_bounds['foreground'].replace(' ', ''), ('rgb(255,0,0)', 'rgba(255,0,0,1)'))
+            self.assertIn('Adwaita', request({'method': 'themes'}))
+            with tempfile.TemporaryDirectory() as folder:
+                source = pathlib.Path(folder) / 'gtk.css'
+                child = pathlib.Path(folder) / 'tokens.css'
+                child.write_text('button {color: #ff0000;}')
+                entry = {'path': str(source), 'text': '@import "tokens.css";', 'priority': 900,
+                         'drafts': {str(child): 'button {color: #00ff00;}'}}
+                result = request({'method': 'render', 'xml': xml, 'width': 320, 'height': 240, 'styles': [entry]})
+                self.assertIn(next(w for w in result['widgets'] if w['key'] == 'n1')['foreground'].replace(' ', ''), ('rgb(0,255,0)', 'rgba(0,255,0,1)'))
+                if toolkit == 3:
+                    entry.update(nativeBase=True, priority=200)
+                    result = request({'method': 'render', 'xml': xml, 'width': 320, 'height': 240, 'styles': [entry]})
+                    self.assertIn(next(w for w in result['widgets'] if w['key'] == 'n1')['foreground'].replace(' ', ''), ('rgb(0,255,0)', 'rgba(0,255,0,1)'))
+                self.assertIn('#ff0000', child.read_text())
             request({'method': 'input', 'kind': 'click', 'x': 100, 'y': 100})
             layout = (ROOT / 'samples' / f'layout-gtk{toolkit}.ui').read_text()
             result = request({'method': 'render', 'xml': layout, 'width': 640, 'height': 480})
@@ -76,6 +91,30 @@ class RendererTest(unittest.TestCase):
             geometry = {widget['key']: widget for widget in result['widgets']}
             self.assertTrue(geometry[keys['wide']]['gridEvidence']['rtl'])
             self.assertGreater(geometry[keys['wide']]['x'], geometry[keys['narrow']]['x'])
+
+            # Expanded source instance keys remain aligned with the source document.
+            templates = [{'xml': '<interface><template class="ExampleCard" parent="GtkBox"><child><object class="GtkLabel" id="caption"><property name="label">Sample</property></object></child></template></interface>', 'path': 'card.ui'}]
+            composed = '<interface><object class="GtkWindow" id="window"><child><object class="GtkBox" id="host"><child><object class="ExampleCard" id="first"/></child><child><object class="ExampleCard" id="second"/></child></object></child></object></interface>'
+            result = request({'method': 'render', 'xml': composed, 'templates': templates, 'width': 320, 'height': 240})
+            geometry = {widget['key']: widget for widget in result['widgets']}
+            self.assertEqual(geometry['n2']['type'], 'GtkBox')
+            self.assertEqual(geometry['n3']['type'], 'GtkBox')
+            self.assertEqual(len(geometry), 4)
+            self.assertTrue(any('expanded card.ui' in warning for warning in result['warnings']))
+            binding = '<interface><object class="GtkBox" id="host"><child><object class="GtkEntry" id="entry"/></child><child><object class="GtkLabel" id="label"><property name="label" bind-source="entry" bind-property="text"/></object></child></object></interface>'
+            result = request({'method': 'render', 'xml': binding, 'designValues': {'entry': {'text': 'Preview data'}}, 'simulateBindings': True, 'width': 320, 'height': 240})
+            geometry = {widget['key']: widget for widget in result['widgets']}
+            self.assertEqual(geometry['n2']['accessibility']['text'], 'Preview data')
+            popup = '<interface><object class="GtkPopover" id="popup"><child><object class="GtkLabel" id="label"><property name="label">Popup preview</property></object></child></object></interface>'
+            result = request({'method': 'render', 'xml': popup, 'width': 320, 'height': 240})
+            self.assertTrue(any('disposable preview host' in warning for warning in result['warnings']))
+            self.assertTrue(base64.b64decode(result['png']).startswith(b'\x89PNG'))
+            if toolkit == 4:
+                adaptive = (ROOT / 'samples/template-project/responsive.ui').read_text()
+                for width, expected in [(800, 'Wide layout'), (400, 'Narrow layout')]:
+                    result = request({'method': 'render', 'xml': adaptive, 'width': width, 'height': 360})
+                    label = next(w for w in result['widgets'] if w['key'] == 'n3')
+                    self.assertEqual(label['accessibility']['text'], expected)
 
             adapted = '<interface><object class="ExampleCustomButton" id="sample"><property name="label">Adapter</property><property name="custom-value">42</property></object></interface>'
             result = request({'method': 'render', 'xml': adapted, 'gallery': True, 'state': 'disabled', 'rtl': True,

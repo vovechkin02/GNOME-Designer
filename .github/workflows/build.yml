@@ -15,11 +15,19 @@ jobs:
     runs-on: ubuntu-latest
     container: debian:13
     steps:
-      - run: apt-get update && apt-get install -y git ca-certificates python3-gi dbus-x11 at-spi2-core gir1.2-atspi-2.0 gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gtk-3.0 xvfb xauth xdotool imagemagick fonts-noto-core libglib2.0-bin librsvg2-bin inkscape
+      - run: apt-get update && apt-get install -y git ca-certificates python3-gi dbus-x11 at-spi2-core gir1.2-atspi-2.0 gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gtk-3.0 xvfb xauth xdotool imagemagick fonts-noto-core libglib2.0-bin libfontconfig1 libxml2-utils librsvg2-bin inkscape sassc
       - uses: actions/checkout@v4
+      - run: /usr/bin/python3 tools/check_architecture.py
+      - run: /usr/bin/python3 tests/test_renderer_protocol.py
+      - run: /usr/bin/python3 tests/test_private_session_lifetime.py
+      - run: /usr/bin/python3 tests/test_renderer_performance.py
+      - run: /usr/bin/python3 tests/test_design_templates.py
+      - run: xvfb-run -a /usr/bin/python3 tests/test_gtk3_design_templates.py
+      - run: /usr/bin/python3 tests/test_project_resources.py
       - run: /usr/bin/python3 tests/test_shell_session.py
       - run: /usr/bin/python3 tests/test_visual_suite.py
       - run: /usr/bin/python3 tests/test_vm_preview.py
+      - run: /usr/bin/python3 tests/test_vm_appearance.py
       - run: /usr/bin/python3 tests/test_svg_preview.py
       - run: /usr/bin/python3 tests/test_svg_boolean.py
       - run: /usr/bin/python3 tests/test_preview_quality.py
@@ -28,11 +36,28 @@ jobs:
       - run: /usr/bin/python3 tests/test_native_controls.py
       - run: /usr/bin/python3 tests/test_layout_metadata.py
       - run: /usr/bin/python3 tests/test_css_staging.py
+      - run: /usr/bin/python3 tests/test_theme_project.py
+      - run: xvfb-run -a /usr/bin/python3 tests/test_gtk3_theme_project.py
+      - run: xvfb-run -a /usr/bin/python3 tests/test_gtk3_widget_identity.py
       - run: xvfb-run -a /usr/bin/python3 tests/test_gtk3_css_cascade.py
+      - run: xvfb-run -a /usr/bin/python3 tests/test_gtk3_visual_properties.py
+      - run: xvfb-run -a /usr/bin/python3 tests/test_gtk3_design_policy.py
       - run: xvfb-run -a /usr/bin/python3 tests/test_css_nodes.py
       - run: xvfb-run -a /usr/bin/python3 tests/test_gtk3_layout_builder.py
       - run: xvfb-run -a -s '-screen 0 1920x1080x24' env GDK_SCALE=1 /usr/bin/python3 tests/test_gtk3_accessibility.py
       - run: xvfb-run -a -s '-screen 0 3840x2160x24' env GDK_SCALE=2 /usr/bin/python3 tests/test_gtk3_accessibility.py
+      - run: /usr/bin/python3 tests/test_gallery_samples.py
+      - run: xvfb-run -a /usr/bin/python3 tests/test_gtk3_gallery.py
+      - run: /usr/bin/python3 tests/test_gallery_renderer.py
       - run: /usr/bin/python3 tests/test_renderer.py
       - run: /usr/bin/python3 tools/visual_suite.py samples/quality-suite.json --baselines /tmp/quality-baselines --output /tmp/quality-output --update
       - run: /usr/bin/python3 tools/visual_suite.py samples/advanced-quality-suite.json --baselines /tmp/atspi-baselines --output /tmp/atspi-output --update
+
+  shell-protocol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/test_shell_adapters.mjs tests/test_desktop_layout.mjs

@@ -1,0 +1,8 @@
+{
+  "uuid": "system-inspector@gnome-designer.local",
+  "name": "GNOME-Designer Disposable Guest Inspector",
+  "description": "Exports visual actor metadata only in an explicitly enabled disposable VM session.",
+  "shell-version": ["48"],
+  "session-modes": ["user", "unlock-dialog", "gdm"],
+  "version": 1
+}

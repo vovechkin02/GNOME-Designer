@@ -15,7 +15,7 @@ mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STA
 export GSETTINGS_BACKEND=dconf
 extension="$XDG_DATA_HOME/gnome-shell/extensions/preview@gnome-designer.local"
 mkdir -p "$extension"
-cp "$script_dir/extension.js" "$script_dir/metadata.json" "$extension/"
+cp "$script_dir/extension.js" "$script_dir/metadata.json" "$script_dir/adapter-protocol.mjs" "$extension/"
 # @import resolves relative assets against the original source stylesheet.
 printf '@import url("%s");\n' "$(/usr/bin/python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).as_uri())' "$source_css")" > "$extension/preview.css"
 export GNOME_DESIGNER_EXTENSION="$extension" GNOME_DESIGNER_SOURCE="$source_css"

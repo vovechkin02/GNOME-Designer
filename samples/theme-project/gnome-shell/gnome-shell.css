@@ -1,0 +1,2 @@
+@import "../shared/colors.css";
+#panel { color: @designer_accent; }

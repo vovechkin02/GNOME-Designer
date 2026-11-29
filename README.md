@@ -1,4 +1,4 @@
-# GNOME-Designer 0.16.0
+# GNOME-Designer 0.29.0
 
 Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms and **.NET 11** (`net11.0-windows`), with separate native GTK3/GTK4/libadwaita preview workers in Debian WSL. Open `GNOME-Designer.slnx`.
 
@@ -10,7 +10,98 @@ Visual-only GTK and GNOME theme design environment for Windows 11. C#, WinForms 
 4. Choose your WSL distribution (default `Debian`), toolkit, and **Connect**. Open `samples/widget-gallery.ui` with GTK4; load `samples/majoris-example.css` using **Theme > Load preview stylesheet**.
 5. Open an existing Majoris repository directly. Original XML and CSS remain the source of truth. Save explicitly to write changes.
 
-## New in 0.16.0
+## New in 0.29.0
+
+- **Worker lifetime:** awaited GTK shutdown with cancellation and request draining, graceful EOF followed by bounded termination, tracked Shell supervisor shutdown and native AT-SPI helper cleanup.
+- **Resource generations:** retain the current successful compilation, clean failed candidates and collect retired bundles only after preview consumers release their snapshots. Project switching and closing retire owned workers before removing cache files.
+- **Long-session retention:** bounded reversible undo history, batched bounded Output diagnostics, bounded Problems and gallery diagnostic text; current source and saved recovery data are not truncated.
+- **Architecture:** explicit GTK3 packing and GTK4 object-layout strategies, extracted lifetime and generation owners, regression coverage, and an architecture guard against untracked asynchronous disposal.
+- See [resource lifetime and engineering closure](docs/LIFETIME.md) for retention policy, shutdown ordering and qualification limitations.
+
+## Previously in 0.28.0
+
+- **Persistent desktop visual configuration:** typed source-backed controls for Home menu, dock, top bar, notifications and context menus using a shared versioned JSON contract.
+- **Native preview integration:** UUID-scoped temporary revisions, consumer acknowledgement, restoration and conflict-aware source saving. Includes a cooperating reference extension and reusable runtime for integrating the actual Majoris Desktop Shell.
+- See [desktop layout configuration](docs/DESKTOP-LAYOUT.md) for production integration and qualification requirements. The production extension is not supplied in this archive.
+
+## Previously in 0.27.0
+
+- **GTK document editing:** reviewed XML-local widget ID refactoring, verified lexical source patches and external reference warnings.
+- **Visual constraints:** drag native logical allocation anchors to create or replace explicit constraint equalities.
+- **Project configuration:** persistent native controls, adapters and Shell extensions with trust confirmation and project isolation; named, portable visual preview presets.
+- See [document editing and profiles](docs/DOCUMENT-PROFILES.md) for workflows and qualification limits.
+
+## Previously in 0.26.0
+
+- **Theme packages:** repository discovery, explicit toolkit and variant assignments, native GTK base entries and ordered overlays, installed theme selection, persistent configuration and a four-configuration validation report.
+- **Live styling:** recursive local CSS import staging from unsaved editor snapshots, source-relative assets, source provenance, optional live Sass compilation and imported Shell CSS drafts.
+- **Source destinations:** choose the actual GTK stylesheet when creating a widget class rule; gallery and GTK comparison previews use independent toolkit and appearance settings.
+- See [theme project management](docs/THEME-PROJECT.md) for setup, examples and qualification limitations.
+
+## Previously in 0.25.0
+
+- **Performance:** compact reversible text history, indexed GTK XML identities, bounded exact-content CSS parse reuse, and one-pass indexed resource references.
+- **Responsiveness:** cancellable off-thread template/CSS preparation, coalesced document refresh, native renderer shutdown cancellation, frame-local GTK metadata reuse and identical-image reuse.
+- **Verification:** deterministic work-count regression checks and opt-in core performance workloads; see [performance review](docs/PERFORMANCE.md). Windows and GTK4 end-to-end measurements remain outstanding.
+
+## Previously in 0.24.0
+
+- **Engineering architecture:** feature-oriented C# source folders, smaller workspace coordinator partials, independent document history and atomic persistence, and a common source-path identity policy.
+- **Renderer boundaries:** testable JSON-line session and WSL process adapter; native GTK protocol, widget catalog and style inspector separated from rendering orchestration.
+- **Standards:** repository-local `.editorconfig`, [engineering standards](docs/ENGINEERING-STANDARDS.md), [architecture review](docs/ARCHITECTURE.md), and an automated boundary check in CI (`python3 tools/check_architecture.py`).
+- No new runtime dependencies or intentional changes to the visual editing features, source formats or preview wire protocol. Windows and native GTK4 runtime qualification remain outstanding.
+
+## Previously in 0.23.0
+
+- **System appearance inspection:** opt-in GNOME 48 guest extension for user, GDM and unlock-dialog modes; frozen console capture with selectable visual actor tree, bounds and CSS source editing.
+- **Guest console input:** explicit manual navigation keys, clicks and scrolling through bounded libvirt/QMP commands; no credential entry or automation.
+- **Theme preflight and assets:** read-only structural/resource validation, reviewed exact resource member transfer, atomic CSS/image bundle revisions and original rollback.
+- **VM snapshots:** list, create, revert and delete compatible clean internal full-VM snapshots, guarded by guest opt-in, UUID checks, clean transaction and leaf checks.
+- See [system appearance designer](docs/VM-APPEARANCE.md) for guest setup, restrictions and qualification.
+
+## Previously in 0.22.0
+
+- **Shell component adapters:** 14 semantic roles for Home menu, dock, notifications, top bar, menus and quick settings; bind to verified native actor selectors and store mappings in the local project profile.
+- **Visual editing:** source-backed batch declaration edits with one undo entry, structured CSS value editing, native bounds and match counts. Preview-only alignment is reversible and does not rewrite extension JavaScript.
+- **Native scenes and input:** mapped Home menu launcher, representative Shell notifications, text and navigation key forwarding, and optional replacement of all stock base stylesheet layers while retaining extension stylesheets.
+- See [Shell component adapters](docs/SHELL-ADAPTERS.md) for setup, fixture and limitations.
+
+## Previously in 0.21.0
+
+- **Native control gallery:** searchable, category-filtered showcase with 105 curated toolkit-specific fixtures plus explicitly labeled bare native controls discovered from the installed runtime.
+- **Representative sample data:** configurable labels, descriptions, numeric values and model items; English, long-text, German, Arabic RTL, Japanese and empty presets; local project preferences.
+- **Visual comparison:** fixture-specific state and CSS class matrices, additional project CSS classes, native GTK3/4 selection, light/dark, scaling, high contrast and configurable viewport; generated XML, diagnostics and PNG export.
+- **Dialog and menu scenes:** native GtkDialog, GtkPopover, GtkMenuButton and AdwAlertDialog samples with inert local menu actions. No application logic is executed.
+- See [control gallery](docs/CONTROL-GALLERY.md) for scope and qualification.
+
+## Previously in 0.20.0
+
+- **Majoris design policy:** configurable token scales, chrome geometry, window control alignment, context menu and dock rules, severities and reasoned exceptions; optional repository-specific policy.
+- **Repository design audit:** source locations, live draft inclusion, component consistency checks by theme variant, filtering, JSON export, correction review and conflict-aware staging with per-document undo.
+- **Native checks:** current GTK logical allocations and Pango descriptions, visible named Shell dock actor dimensions. Source declarations are never presented as measured layout.
+- See [design system enforcement](docs/DESIGN-SYSTEM.md) for workflows and verification boundaries.
+
+## Previously in 0.19.0
+
+- **Typed properties:** native Boolean checkbox, bounded numeric controls, checked multi-flag selection, deprecated metadata and direct resource/icon selection.
+- **Visual CSS:** gradient stop ramp and native sample, RGB/alpha, layered shadows, four-sided spacing and borders, elliptical radii, typography and motion editors, categorized toolkit catalogs.
+- **Animation:** staged keyframe authoring, timeline scrubbing with an isolated paused GTK sample, source-aware edits and undo. Shell/VM selector editing uses the structured fields without claiming GTK preview is St.
+- See [visual properties and CSS editors](docs/VISUAL-PROPERTIES.md) for usage and limitations.
+
+## Previously in 0.18.0
+
+- **Advanced GTK design preview:** project-local composite-template discovery (including unsaved open template drafts), native-parent expansion for nested/repeated instances, isolated local IDs and reference remapping, source-instance geometry keys and native-type precedence.
+- **Representative values:** per-document sample data, optional snapshot evaluation of direct scalar bindings and simple GTK4 lookup expressions. No production callbacks, application modules or live bindings are executed.
+- **Popup scenes and adaptive layout:** standalone native popover and libadwaita dialog hosts, selected attached popup scene, responsive viewport presets, breakpoint condition/setter editing and explicit GtkConstraintLayout equation editing.
+- See [design-time rendering and responsive layout](docs/DESIGN-PREVIEW.md) for workflows, scope and verification boundaries.
+
+## Previously in 0.17.0
+
+- **Project and resource management:** repository-specific profiles, literal Meson resource discovery, searchable GResource and reference inventory, editable manifests, isolated compilation and automatic native registration of saved bundles.
+- **Assets:** opt-in process-local Fontconfig registration, native icon theme search paths and symbolic icon selection with native preview, project resource URI picker.
+- **Sessions:** external change monitoring, explicit clean reload, conflict-aware autosaved drafts and reopen-last-repository support. See [project and resource management](docs/PROJECT-RESOURCES.md).
+
+## Previously in 0.16.0
 
 - **Native accessibility:** private D-Bus session for GTK previews, external read-only AT-SPI tree inspection with actual names, roles, states, relations, action names, screen bounds and unique source-ID mapping; JSON export.
 - **Focus and contrast evidence:** paired keyboard-focus captures with perimeter pixel change/contrast and area-reference measurements; side-by-side review; two-point rendered pixel contrast sampler with 1:1 physical pixel view.
@@ -117,13 +208,13 @@ Use File > New SVG or open `samples/vector-editor.svg` and choose Resources > Op
 - **Guest CSS designer:** bind unsaved CSS, edit selector declarations, apply in append or replace mode to a configured plain CSS file or selected GResource members, and restore the original file.
 - **Recovery:** explicitly provisioned disposable VM, UUID validation, private guest upload, byte-for-byte original backup, atomic replacement, external-change detection and 15-minute on-disk rollback lease.
 
-Use a snapshot-backed Majoris VM with QEMU Guest Agent and the included opt-in helper. See [VM setup and recovery](docs/VM-PREVIEW.md). No virtual machine is automatically provisioned; no native actor inspection is available in the VM canvas.
+Use a snapshot-backed Majoris VM with QEMU Guest Agent and the included opt-in helper. See [VM setup and recovery](docs/VM-PREVIEW.md). No virtual machine is automatically provisioned. Opt-in guest actor inspection, console input, asset staging and snapshot management are described in [system appearance designer](docs/VM-APPEARANCE.md).
 
 ## Previously in 0.4.0
 
 - **GNOME Shell design tab:** native stage screenshots and matching actor metadata, geometry-based selection, synchronized hierarchy and read-only native properties, fit/zoom, freeze and PNG export.
 - **Shell theme editing:** select an actor's class, name or active pseudo-class, edit an exact CSS declaration using a property catalog and color picker, and preview unsaved source revisions. Undo/redo and explicit saves remain in the original document model.
-- **Shell interaction:** desktop, overview, applications, calendar and quick settings scenes; optional mouse-only interaction forwarded to the nested compositor. No arbitrary script evaluation or application logic editing.
+- **Shell interaction:** desktop, overview, applications, calendar and quick settings scenes; optional mouse and basic keyboard interaction forwarded to the nested compositor. No arbitrary script evaluation or application logic editing.
 - **Trusted extensions:** opt in to copying built GNOME Shell 48 extensions (including compatible Majoris components) into the disposable profile. Restart the session to load changes.
 - **Session lifecycle:** separate D-Bus and dconf profile, temporary stylesheet revisions, relative resource resolution, revision diagnostics, stop and heartbeat timeout. A nested session is not a security sandbox.
 
@@ -150,4 +241,4 @@ Open `samples/shell-preview-example.css`, choose Tools > Start integrated Shell 
 
 ## Scope and verification
 
-The tool does not implement application logic, event handler generation, production service execution or permanent host theme installation. Native loading is implemented for compatible trusted GI libraries; real Majoris custom library qualification, authoritative cascade/source provenance, Windows docking interaction qualification, full Shell theme replacement and exact hit-testing/keyboard forwarding, VM runtime qualification, guest actor inspection and advanced vector illustration features (see SVG Designer limitations) remain incomplete. See [feature inventory](docs/FEATURES.md), [preview setup](docs/PREVIEW.md) and [verification checklist](docs/VERIFICATION.md). Windows/WSL compilation and native execution were not available in the packaging environment.
+The tool does not implement application logic, event handler generation, production service execution or permanent host theme installation. Native loading is implemented for compatible trusted GI libraries; real Majoris custom library qualification, authoritative cascade/source provenance, Windows docking interaction qualification, native Shell theme-replacement qualification, exact hit-testing, full keyboard/IME forwarding and production extension layout contracts, VM runtime qualification, atomic guest actor/frame capture, full guest text/drag input and advanced vector illustration features (see SVG Designer limitations) remain incomplete. See [feature inventory](docs/FEATURES.md), [preview setup](docs/PREVIEW.md) and [verification checklist](docs/VERIFICATION.md). Windows/WSL compilation and native execution were not available in the packaging environment.

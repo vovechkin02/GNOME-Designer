@@ -1,5 +1,7 @@
 # System appearance — live Majoris VM preview
 
+**0.23.0 update:** follow [VM-APPEARANCE.md](VM-APPEARANCE.md) for the optional actor inspector, input, asset staging, validation and snapshot management. The legacy workflow below still applies to CSS-only previews; statements about unavailable features refer to 0.5.0. Wake now requires `allowInput`. The updated helper must be installed before using new commands.
+
 GNOME-Designer 0.5.0 adds a native console capture backend for a deliberately provisioned, snapshot-backed Majoris VM. It uses libvirt/QEMU and the QEMU Guest Agent, rather than GTK mockups, nested desktop screenshots, or a greeter running on the development host. A VM is not created, started, snapshotted, or provisioned automatically. Hyper-V, VirtualBox and VMware backends are not implemented.
 
 ## 1. Prepare the isolated environment

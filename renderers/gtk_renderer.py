@@ -5,6 +5,8 @@ import base64
 import json
 import os
 import re
+import shutil
+import uuid
 import subprocess
 import sys
 import tempfile
@@ -12,11 +14,15 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import gi
-from css_staging import stage_css
-from css_nodes import parse_nodes
-from native_controls import NativeRegistry, sample_pixels
+from theme_project import ThemeStager, theme_names
+from design_templates import TemplateExpander, apply_design_values, objects as builder_objects
+from project_assets import PreviewAssets
+from native_controls import sample_pixels
+from gallery_samples import sample_items, populate as populate_gallery, install_menu_actions
 from layout_metadata import grid_evidence, child_metadata
-from pixel_quality import measure_focus
+from widget_catalog import WidgetCatalog
+from native_style_inspector import NativeStyleInspector
+from renderer_protocol import RendererProtocol
 from preview_quality import validate_scale, physical_size, physical_point, png_dimensions
 
 parser = argparse.ArgumentParser()
@@ -29,6 +35,13 @@ if WAYLAND_QUALIFICATION and not GTK4:
 if not GTK4:
     # Retain GtkCssSection data for the disposable GTK3 design worker.
     os.environ.setdefault('GTK_CSS_DEBUG', '1')
+# Keep generated native themes inside this worker; preserve installed user and system lookup paths.
+ORIGINAL_DATA_HOME = os.environ.get('XDG_DATA_HOME', str(Path.home() / '.local/share'))
+ORIGINAL_DATA_DIRS = os.environ.get('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':')
+THEME_DATA = tempfile.TemporaryDirectory(prefix='gnome-designer-theme-')
+os.environ['XDG_DATA_HOME'] = THEME_DATA.name
+os.environ['XDG_DATA_DIRS'] = ':'.join(dict.fromkeys([ORIGINAL_DATA_HOME, *ORIGINAL_DATA_DIRS]))
+os.environ.pop('GTK_THEME', None)
 gi.require_version('Gtk', '4.0' if GTK4 else '3.0')
 gi.require_version('GdkX11', '4.0' if GTK4 else '3.0')
 gi.require_version('Pango', '1.0')
@@ -49,10 +62,15 @@ class Renderer:
 
     def __init__(self):
         self.window = None
+        self.preview_popup = None
+        self.popup_anchor = None
         self.builder = None
         self.providers = []
         self.css_source_paths = {}
+        self.theme_generation = None
+        self.style_generation = None
         self.resources = []
+        self.project_assets = PreviewAssets()
         self.parent_keys = {}
         self.source_types = {}
         self.explicit_layout = set()
@@ -62,10 +80,9 @@ class Renderer:
         self.width = 800
         self.height = 600
         self.workdir = tempfile.TemporaryDirectory(prefix='gnome-designer-')
-        self.types = self.discover_types()
-        self.native_types = {}
-        self.native_registry = NativeRegistry(gi, GObject, Gtk, int(args.gtk))
-        self.native_configuration = None
+        self.widget_catalog = WidgetCatalog(gi, GObject, Gtk, int(args.gtk),
+                                            adw=Adw if GTK4 else None, atk=Atk if not GTK4 else None)
+        self.style_inspector = NativeStyleInspector(Gtk, int(args.gtk))
         self.accessible_source = {}
         self.text_scale = 100
         self.requested_width = 800
@@ -75,96 +92,16 @@ class Renderer:
         if self.base_dpi <= 0:
             self.base_dpi = 96 * 1024
 
-    def discover_types(self):
-        types = {}
-        modules = [('Gtk', Gtk)] + ([('Adw', Adw)] if GTK4 else [])
-        for prefix, module in modules:
-            for name in dir(module):
-                try:
-                    cls = getattr(module, name)
-                    if isinstance(cls, type) and issubclass(cls, GObject.Object):
-                        types[prefix + name] = cls
-                except (TypeError, AttributeError, RuntimeError):
-                    continue
-        if not GTK4:
-            types['AtkObject'] = Atk.Object
-        return types
-
-    def configure_native_types(self, configuration):
-        """Register explicitly trusted introspected widget types once per worker."""
-        if self.native_configuration is not None:
-            if configuration != self.native_configuration:
-                raise ValueError('Native control configuration changed; restart the preview worker.')
-            return
-        registered = self.native_registry.register(configuration)
-        for name, (gtype, origin) in registered.items():
-            if name in self.types and self.gtype(self.types[name]) != gtype:
-                raise ValueError(f'Duplicate GType {name}.')
-        # A Vala creation method is not necessarily run by g_object_new/GtkBuilder.
-        # Test empty instances before accepting any document containing children.
-        for name, marker in {'MajorisUiToolbar': 'majoris-toolbar', 'MajorisUiToolbarGroup': 'majoris-toolbar-native-group'}.items():
-            if name not in registered:
-                continue
-            probe = Gtk.Builder.new_from_string(f'<interface><object class="{name}" id="probe"/></interface>', -1)
-            if not probe.get_object('probe').has_css_class(marker):
-                raise ValueError(f'{name} is not GtkBuilder-ready. Apply the documented Toolbar constructor fix and rebuild.')
-        for name, (gtype, origin) in registered.items():
-            self.types[name] = gtype
-            self.native_types[name] = origin
-        self.native_configuration = configuration
-
-    @staticmethod
-    def gtype(cls):
-        return getattr(cls, '__gtype__', cls)
-
-    @classmethod
-    def is_widget(cls, value):
-        return GObject.type_is_a(cls.gtype(value), Gtk.Widget.__gtype__)
-
-    @staticmethod
-    def scalar(value):
-        if value is None:
-            return ''
-        if isinstance(value, bool):
-            return str(value).lower()
-        if hasattr(value, 'value_nick'):
-            return value.value_nick
-        if isinstance(value, (str, int, float)):
-            return str(value)
-        return ''
-
-    def catalog(self):
-        result = []
-        for name, cls in sorted(self.types.items()):
-            try:
-                if not self.is_widget(cls) or GObject.type_test_flags(self.gtype(cls), GObject.TypeFlags.ABSTRACT):
-                    continue
-                properties = []
-                for spec in GObject.list_properties(self.gtype(cls)):
-                    typ = spec.value_type.name
-                    choices = []
-                    try:
-                        pytype = spec.value_type.pytype
-                        choices = [item.value_nick for item in getattr(pytype, '__enum_values__', {}).values()]
-                        if not choices:
-                            choices = sorted({nick for item in getattr(pytype, '__flags_values__', {}).values() for nick in item.value_nicks})
-                    except (AttributeError, TypeError):
-                        pass
-                    properties.append({'name': spec.name, 'type': typ,
-                                       'default': self.scalar(getattr(spec, 'default_value', None)),
-                                       'description': spec.blurb or '',
-                                       'writable': bool(spec.flags & GObject.ParamFlags.WRITABLE) and not bool(spec.flags & GObject.ParamFlags.CONSTRUCT_ONLY),
-                                       'choices': choices,
-                                       'minimum': self.scalar(getattr(spec, 'minimum', None)),
-                                       'maximum': self.scalar(getattr(spec, 'maximum', None)),
-                                       'constructOnly': bool(spec.flags & GObject.ParamFlags.CONSTRUCT_ONLY)})
-                parent = GObject.type_parent(self.gtype(cls)).name
-                result.append({'name': name, 'parent': parent, 'properties': properties, 'nativeOrigin': self.native_types.get(name, '')})
-            except (AttributeError, TypeError, RuntimeError, ValueError):
-                continue
-        return result
-
     def clear(self):
+        if self.preview_popup is not None:
+            popup, self.preview_popup = self.preview_popup, None
+            if isinstance(popup, Gtk.Popover):
+                popup.popdown()
+                if self.popup_anchor is not None:
+                    self.popup_anchor.set_popover(None)
+            elif GTK4:
+                popup.force_close()
+        self.popup_anchor = None
         if self.window:
             self.window.destroy()
         self.window = None
@@ -184,6 +121,13 @@ class Renderer:
                 Gtk.StyleContext.remove_provider_for_screen(Gdk.Screen.get_default(), provider)
         self.providers.clear()
         self.css_source_paths.clear()
+        Gtk.Settings.get_default().set_property('gtk-theme-name', self.base_theme)
+        if self.theme_generation is not None:
+            shutil.rmtree(self.theme_generation, ignore_errors=True)
+            self.theme_generation = None
+        if self.style_generation is not None:
+            shutil.rmtree(self.style_generation, ignore_errors=True)
+            self.style_generation = None
 
     def apply_css(self, request):
         settings = Gtk.Settings.get_default()
@@ -191,7 +135,20 @@ class Renderer:
         settings.set_property('gtk-application-prefer-dark-theme', bool(request.get('dark')))
         if GTK4:
             Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK if request.get('dark') else Adw.ColorScheme.FORCE_LIGHT)
-        for index, entry in enumerate(request.get('styles', [])):
+        entries = request.get('styles', [])
+        requested_theme = request.get('themeName') or self.base_theme
+        if not isinstance(requested_theme, str) or not re.fullmatch(r'[\w .+\-]+', requested_theme) or requested_theme in ('.', '..'):
+            raise ValueError('Invalid GTK theme name.')
+        if request.get('highContrast') and not GTK4:
+            requested_theme = 'HighContrast'
+        self.style_generation = Path(self.workdir.name) / ('styles-' + uuid.uuid4().hex)
+        base_count = sum(bool(entry.get('nativeBase')) for entry in entries)
+        if base_count > 1:
+            raise ValueError('Only one native base theme entry may be active.')
+        if requested_theme != self.base_theme and requested_theme not in self.themes({}):
+            raise ValueError('Installed GTK theme not found: ' + requested_theme)
+        settings.set_property('gtk-theme-name', requested_theme)
+        for index, entry in enumerate(entries):
             priority = entry.get('priority', Gtk.STYLE_PROVIDER_PRIORITY_USER)
             if not isinstance(priority, int) or priority < 1 or priority > 1000:
                 raise ValueError('Invalid preview CSS provider priority.')
@@ -210,16 +167,37 @@ class Renderer:
                     pass
                 self.warnings.append(f"CSS {location}: {error.message}")
             provider.connect('parsing-error', on_error)
-            # Preserve relative imports by staging a temporary CSS file next to source
-            # only when reading a saved file; unsaved sources use rewritten absolute URLs.
             css = entry.get('text', '')
             source_path = entry.get('path', '')
-            if source_path:
-                folder = Path(self.linux_path(source_path)).parent
-                css = stage_css(css, folder)
-            target = Path(self.workdir.name) / f'style-{index}.css'
-            target.write_text(css, encoding='utf-8')
-            self.css_source_paths[str(target)] = entry.get('sourcePath') or source_path or f'Unsaved provider {index + 1}'
+            source = self.linux_path(source_path) if source_path else None
+            stager = ThemeStager(self.style_generation / str(index), entry.get('drafts'), self.linux_path)
+            label = entry.get('sourcePath') or source_path or f'Unsaved provider {index + 1}'
+            if entry.get('sassRoot'):
+                css = stager.compile_sass(source, self.linux_path(entry['sassRoot']), css)
+                label += ' (compiled Sass; no exact source mapping)'
+            if entry.get('nativeBase') and not request.get('highContrast'):
+                name = 'Designer-' + uuid.uuid4().hex
+                self.theme_generation = Path(THEME_DATA.name) / 'themes' / name
+                target = self.theme_generation / f'gtk-{args.gtk}.0' / 'gtk.css'
+                stager.stage(css, source, label, target=target)
+                # GTK selects gtk-dark.css in dark mode; the profile already selected the variant.
+                dark_target = target.with_name('gtk-dark.css')
+                shutil.copyfile(target, dark_target)
+                self.css_source_paths.update(stager.source_paths)
+                self.css_source_paths[str(dark_target)] = label
+                try:
+                    provider.load_from_path(str(target))
+                except GLib.Error as error:
+                    self.warnings.append(str(error))
+                settings.set_property('gtk-theme-name', name)
+                if GTK4:
+                    self.warnings.append('Native GTK4 theme selected; libadwaita may supply its own stylesheet layers.')
+                continue
+            if entry.get('nativeBase'):
+                self.warnings.append('Native base theme suppressed by high-contrast preview.')
+                continue
+            target = stager.stage(css, source, label)
+            self.css_source_paths.update(stager.source_paths)
             try:
                 provider.load_from_path(str(target))
             except GLib.Error as error:
@@ -239,51 +217,52 @@ class Renderer:
             return '/' + parts[-1].replace('\\', '/')
         return subprocess.check_output(['wslpath', '-a', path], text=True).strip()
 
-    def prepare_xml(self, source):
-        if '<!DOCTYPE' in source.upper() or '<!ENTITY' in source.upper():
-            raise ValueError('DTD and entities are not allowed in previews.')
-        root = ET.fromstring(source)
-        if root.tag != 'interface':
-            raise ValueError('Expected GTK Builder interface.')
-        objects = [node for node in root.iter() if node.tag in ('object', 'template')]
-        ids = {node.get('id') for node in objects if node.get('id')}
+    def prepare_xml(self, source, request=None):
+        request = request or {}
+        expander = TemplateExpander(request.get('templates', []), lambda name: name in self.widget_catalog.types, self.widget_catalog.object_reference)
+        root, keys, expanded, warnings = expander.prepare(source)
+        self.warnings.extend(warnings)
+        apply_design_values(root, request.get('designValues', {}), request.get('simulateBindings', False), self.warnings)
+        objects = builder_objects(root)
         parents = {child: parent for parent in root.iter() for child in parent}
-        keys = {node: f'n{i}' for i, node in enumerate(objects)}
-        for i, node in enumerate(objects):
-            key = f'n{i}'
-            if node.tag == 'template':
-                node.tag = 'object'
-                node.set('class', node.attrib.pop('parent'))
-            if not node.get('id'):
-                identifier = f'__gnome_designer_{i}'
-                while identifier in ids:
-                    identifier += '_'
-                node.set('id', identifier)
-                ids.add(identifier)
-            self.objects[key] = node.get('id')
+        for node in objects:
+            key = keys.get(node)
             parent = parents.get(node)
-            while parent is not None and parent not in keys:
+            while parent is not None and parent.tag not in ('object', 'template'):
                 parent = parents.get(parent)
-            self.parent_keys[key] = keys.get(parent)
             kind = node.get('class')
-            self.source_types[key] = kind
-            if node.find('layout/property') is not None:
-                self.explicit_layout.add(key)
-            if kind not in self.types and kind in self.adapters:
+            if key is not None:
+                self.objects[key] = node.get('id')
+                source_parent = parent
+                while source_parent is not None and source_parent not in keys:
+                    source_parent = parents.get(source_parent)
+                self.parent_keys[key] = keys.get(source_parent)
+                self.source_types[key] = expander.source_types[node]
+                if node.find('layout/property') is not None:
+                    self.explicit_layout.add(key)
+            if node in expanded and kind in self.widget_catalog.types:
+                known = self.widget_catalog.properties(self.widget_catalog.types[kind])
+                for prop in node.findall('property'):
+                    if prop.get('name') not in known:
+                        if len(prop):
+                            raise ValueError(f'Template {kind}: custom object property {prop.get("name")} needs a native adapter.')
+                        node.remove(prop)
+                        self.warnings.append(f'Template {kind}: custom property {prop.get("name")} omitted after sample binding resolution.')
+            if kind not in self.widget_catalog.types and kind in self.adapters:
                 replacement = self.adapters[kind]
-                cls = self.types.get(replacement)
-                if cls is None or not self.is_widget(cls):
+                cls = self.widget_catalog.types.get(replacement)
+                if cls is None or not self.widget_catalog.is_widget(cls):
                     raise ValueError(f'Invalid visual adapter for {kind}: {replacement}')
-                known = {spec.name for spec in GObject.list_properties(self.gtype(cls))}
+                known = self.widget_catalog.properties(cls)
                 for prop in node.findall('property'):
                     if prop.get('name') not in known:
                         node.remove(prop)
                 node.set('class', replacement)
                 self.warnings.append(f'Preview adapter: {kind} → {replacement}; custom drawing is not represented.')
                 kind = replacement
-            if kind not in self.types:
+            if kind not in self.widget_catalog.types:
                 raise ValueError(f'{kind} is not available in this GTK runtime. A design-time adapter is required.')
-            cls = self.types[kind]
+            cls = self.widget_catalog.types[kind]
             if kind in ('MediaKitView', 'MediaKitControls'):
                 for prop in node.findall('property'):
                     if prop.get('name') == 'session':
@@ -295,19 +274,19 @@ class Renderer:
             accessible_child = (not GTK4 and kind == 'AtkObject' and parent is not None
                                 and parents.get(node) is not None
                                 and parents[node].get('internal-child') == 'accessible'
-                                and self.types.get(parent.get('class')) is not None
-                                and self.is_widget(self.types[parent.get('class')]))
+                                and self.widget_catalog.types.get(parent.get('class')) is not None
+                                and self.widget_catalog.is_widget(self.widget_catalog.types[parent.get('class')]))
             # Layout managers are visual-only GObjects. Permit concrete known or explicitly
             # registered manager types only as a widget's layout-manager property.
             wrapper = parents.get(node)
             layout_manager = (GTK4 and wrapper is not None and wrapper.tag == 'property'
                               and wrapper.get('name') == 'layout-manager' and parent is not None
-                              and self.types.get(parent.get('class')) is not None
-                              and self.is_widget(self.types[parent.get('class')])
-                              and GObject.type_is_a(self.gtype(cls), Gtk.LayoutManager.__gtype__)
-                              and not GObject.type_test_flags(self.gtype(cls), GObject.TypeFlags.ABSTRACT)
-                              and (kind in ('GtkBoxLayout', 'GtkBinLayout', 'GtkCenterLayout', 'GtkGridLayout', 'GtkFixedLayout', 'GtkOverlayLayout', 'GtkConstraintLayout', 'AdwClampLayout', 'AdwWrapLayout') or kind in self.native_types))
-            if not self.is_widget(cls) and kind not in safe and not accessible_child and not layout_manager:
+                              and self.widget_catalog.types.get(parent.get('class')) is not None
+                              and self.widget_catalog.is_widget(self.widget_catalog.types[parent.get('class')])
+                              and GObject.type_is_a(self.widget_catalog.gtype(cls), Gtk.LayoutManager.__gtype__)
+                              and not GObject.type_test_flags(self.widget_catalog.gtype(cls), GObject.TypeFlags.ABSTRACT)
+                              and (kind in ('GtkBoxLayout', 'GtkBinLayout', 'GtkCenterLayout', 'GtkGridLayout', 'GtkFixedLayout', 'GtkOverlayLayout', 'GtkConstraintLayout', 'AdwClampLayout', 'AdwWrapLayout') or kind in self.widget_catalog.native_types))
+            if not self.widget_catalog.is_widget(cls) and kind not in safe and not accessible_child and not layout_manager:
                 raise ValueError(f'Nonvisual type {kind} is not supported by the preview allowlist.')
             for attr in ('constructor', 'type-func'):
                 if attr in node.attrib:
@@ -325,11 +304,11 @@ class Renderer:
                 self.accessible_source[id_keys[target]]['relations'].append('mnemonic-widget')
         for parent in root.iter():
             for child in list(parent):
-                if child.tag in ('signal', 'binding', 'lookup', 'closure') or (child.tag == 'property' and any(k.startswith('bind-') for k in child.attrib)):
+                if child.tag in ('signal', 'binding', 'lookup', 'closure') or (child.tag == 'property' and (any(k.startswith('bind-') for k in child.attrib) or any(e.tag in ('lookup', 'closure', 'binding') for e in child))):
                     parent.remove(child)
                 elif child.tag == 'property' and child.get('name') in ('application', 'action-name', 'action-target'):
                     parent.remove(child)
-        roots = [node for node in root if node.tag == 'object' and self.is_widget(self.types[node.get('class')])]
+        roots = [node for node in root if node in keys and node.tag == 'object' and self.widget_catalog.is_widget(self.widget_catalog.types[node.get('class')])]
         if not roots:
             raise ValueError('No top-level widget to preview.')
         return ET.tostring(root, encoding='unicode'), roots
@@ -339,19 +318,18 @@ class Renderer:
         self.warnings = []
         self.text_scale = request.get('textScale', 100)
         validate_scale(int(os.environ.get('GDK_SCALE', '1')), self.text_scale, request.get('highContrast', False))
-        if not GTK4:
-            Gtk.Settings.get_default().set_property('gtk-theme-name', 'HighContrast' if request.get('highContrast', False) else self.base_theme)
         self.width = max(100, min(1800, int(request.get('width', 800))))
         self.height = max(100, min(980, int(request.get('height', 600))))
         self.requested_width, self.requested_height = self.width, self.height
         self.adapters = request.get('adapters', {})
-        self.configure_native_types(request.get('nativeControls', self.native_configuration or []))
+        self.widget_catalog.configure_native_types(request.get('nativeControls', self.widget_catalog.native_configuration or []))
         for path in request.get('resources', []):
             resource = Gio.Resource.load(self.linux_path(path))
             Gio.resources_register(resource)
             self.resources.append(resource)
+        self.project_assets.apply(Gtk, Gdk, GTK4, request, self.linux_path, PangoCairo)
         self.apply_css(request)
-        source, roots = self.prepare_xml(request['xml'])
+        source, roots = self.prepare_xml(request['xml'], request)
         self.builder = Gtk.Builder.new_from_string(source, -1)
         for identifier in self.objects.values():
             candidate = self.builder.get_object(identifier)
@@ -366,6 +344,24 @@ class Renderer:
         widget = self.builder.get_object(selected.get('id'))
         if isinstance(widget, Gtk.Window):
             self.window = widget
+        elif isinstance(widget, Gtk.Popover) or (GTK4 and hasattr(Adw, 'Dialog') and isinstance(widget, Adw.Dialog)):
+            if WAYLAND_QUALIFICATION:
+                raise ValueError('Standalone popup scenes are not supported in fractional qualification.')
+            self.window = Gtk.Window()
+            anchor = Gtk.MenuButton(label='Preview anchor') if isinstance(widget, Gtk.Popover) else Gtk.Button(label='Preview anchor')
+            anchor.set_halign(Gtk.Align.CENTER)
+            anchor.set_valign(Gtk.Align.CENTER)
+            if GTK4:
+                self.window.set_child(anchor)
+            else:
+                self.window.add(anchor)
+            self.preview_popup = widget
+            if isinstance(widget, Gtk.Popover):
+                if (GTK4 and widget.get_parent() is not None) or (not GTK4 and widget.get_relative_to() is not None):
+                    raise ValueError('This popover is attached to another widget. Preview its owning window and use Interact or Show selected popup.')
+                anchor.set_popover(widget)
+                self.popup_anchor = anchor
+            self.warnings.append('Standalone popup/dialog uses a disposable preview host; separate popup surfaces may be clipped or have no source selection bounds.')
         else:
             self.window = Gtk.Window()
             if GTK4:
@@ -374,7 +370,9 @@ class Renderer:
                 self.window.add(widget)
         self.window.set_default_size(self.width, self.height)
         if request.get('gallery') or request.get('matrix'):
-            self.configure_samples()
+            self.configure_samples(gallery_request=request)
+            if request.get('galleryScene') == 'menu':
+                install_menu_actions(Gio, self.window)
         elif request.get('nativeSamples'):
             self.configure_samples(native_only=True)
         if GTK4:
@@ -391,6 +389,22 @@ class Renderer:
                     target = self.builder.get_object(element.get('id'))
                     if isinstance(target, Gtk.Widget) and target is not self.window:
                         target.hide()
+        if self.preview_popup is None and request.get('popupKey'):
+            popup = self.builder.get_object(self.objects.get(request['popupKey'], ''))
+            if isinstance(popup, Gtk.Popover):
+                anchor = popup.get_parent() if GTK4 else popup.get_relative_to()
+                if anchor is None or not anchor.get_mapped():
+                    raise ValueError('The selected popover needs a mapped owning widget in the current preview.')
+                self.preview_popup = popup
+            elif GTK4 and hasattr(Adw, 'Dialog') and isinstance(popup, Adw.Dialog):
+                self.preview_popup = popup
+            else:
+                raise ValueError('Select a GtkPopover or AdwDialog to preview.')
+        if self.preview_popup is not None:
+            if isinstance(self.preview_popup, Gtk.Popover):
+                self.preview_popup.popup()
+            else:
+                self.preview_popup.present(self.window)
         if request.get('rtl'):
             self.window.set_direction(Gtk.TextDirection.RTL)
             for identifier in self.objects.values():
@@ -399,23 +413,31 @@ class Renderer:
                     target.set_direction(Gtk.TextDirection.RTL)
         if request.get('gallery') or request.get('matrix'):
             self.apply_states(request)
+            if request.get('galleryScene') == 'menu' and request.get('galleryOpenMenu'):
+                menu = self.builder.get_object('sample')
+                if isinstance(menu, Gtk.MenuButton) and menu.get_sensitive():
+                    if GTK4:
+                        menu.popup()
+                    else:
+                        menu.set_active(True)
         return None
 
-    def configure_samples(self, native_only=False):
+    def configure_samples(self, native_only=False, gallery_request=None):
         """Supply models only for disposable gallery objects; never touch application data."""
+        items = sample_items(gallery_request) if gallery_request is not None and 'galleryItems' in gallery_request else None
         for identifier in self.objects.values():
             widget = self.builder.get_object(identifier)
             kind = widget.__gtype__.name if isinstance(widget, Gtk.Widget) else ''
             if native_only:
-                if kind not in self.native_types:
+                if kind not in self.widget_catalog.native_types:
                     continue
             elif identifier != 'sample' and not identifier.startswith('sample_'):
                 continue
-            if GTK4 and kind == 'ImageKitView' and kind in self.native_types:
+            if GTK4 and kind == 'ImageKitView' and kind in self.widget_catalog.native_types:
                 texture = Gdk.MemoryTexture.new(160, 96, Gdk.MemoryFormat.R8G8B8A8,
                                                 GLib.Bytes.new(sample_pixels()), 160 * 4)
                 widget.set_texture(texture)
-            elif GTK4 and kind in ('MajorisUiToolbar', 'MajorisUiToolbarGroup') and kind in self.native_types:
+            elif GTK4 and kind in ('MajorisUiToolbar', 'MajorisUiToolbarGroup') and kind in self.widget_catalog.native_types:
                 if widget.get_first_child() is None:
                     for label in ('Open', 'Save'):
                         button = Gtk.Button(label=label)
@@ -423,6 +445,8 @@ class Renderer:
                         button.set_valign(Gtk.Align.CENTER)
                         widget.append(button)
             elif native_only:
+                continue
+            elif items is not None and populate_gallery(Gtk, Adw if GTK4 else None, GTK4, widget, items):
                 continue
             elif GTK4 and isinstance(widget, Gtk.DropDown) and widget.get_model() is None:
                 widget.set_model(Gtk.StringList.new(['First option', 'Second option', 'Third option']))
@@ -472,73 +496,6 @@ class Renderer:
             return GdkX11.X11Surface.get_xid(self.window.get_surface())
         return GdkX11.X11Window.get_xid(self.window.get_window())
 
-    @staticmethod
-    def css_node(widget):
-        context = widget.get_style_context()
-        if GTK4:
-            name = widget.get_css_name()
-            classes = list(widget.get_css_classes())
-        else:
-            path = context.get_path()
-            name = path.iter_get_object_name(path.length() - 1) or ''
-            classes = list(context.list_classes())
-        flags = widget.get_state_flags()
-        states = [pseudo for flag, pseudo in [('PRELIGHT', 'hover'), ('ACTIVE', 'active'),
-                  ('FOCUSED', 'focus'), ('INSENSITIVE', 'disabled'), ('CHECKED', 'checked'),
-                  ('SELECTED', 'selected'), ('BACKDROP', 'backdrop'), ('LINK', 'link'),
-                  ('VISITED', 'visited'), ('INCONSISTENT', 'indeterminate'),
-                  ('FOCUS_VISIBLE', 'focus-visible'), ('FOCUS_WITHIN', 'focus-within'),
-                  ('DIR_LTR', 'dir(ltr)'), ('DIR_RTL', 'dir(rtl)'), ('DROP_ACTIVE', 'drop(active)')]
-                  if flags & getattr(Gtk.StateFlags, flag, 0)]
-        return {'name': name, 'id': widget.get_name(), 'classes': classes, 'states': states, 'extendedStates': hasattr(Gtk.StateFlags, 'FOCUS_VISIBLE') and hasattr(Gtk.StateFlags, 'FOCUS_WITHIN')}
-
-    @classmethod
-    def css_ancestry(cls, widget, siblings=False):
-        result = []
-        while widget is not None:
-            node = cls.css_node(widget)
-            parent = widget.get_parent()
-            if siblings:
-                # Widget siblings approximate CSS node order; GTK may introduce internal nodes.
-                children = []
-                if GTK4 and parent is not None:
-                    child = parent.get_first_child()
-                    while child is not None:
-                        children.append(child)
-                        child = child.get_next_sibling()
-                elif parent is not None and isinstance(parent, Gtk.Container):
-                    children = list(parent.get_children())
-                elif parent is None:
-                    children = [widget]
-                if widget in children and len(children) <= 512:
-                    position = children.index(widget)
-                    node.update(position=position + 1, siblingCount=len(children),
-                                previousSiblings=[dict(cls.css_node(c), position=i + 1, siblingCount=len(children))
-                                                  for i, c in enumerate(children[:position])])
-            result.append(node)
-            widget = parent
-        return result
-
-    @staticmethod
-    def computed_style(widget):
-        context = widget.get_style_context()
-        flags = widget.get_state_flags()
-        result = {}
-        for name in ('margin', 'padding', 'border'):
-            try:
-                method = getattr(context, 'get_' + name)
-                box = method() if GTK4 else method(flags)
-                for side in ('top', 'right', 'bottom', 'left'):
-                    result[f'{name}-{side}' + ('-width' if name == 'border' else '')] = str(getattr(box, side)) + 'px'
-            except (AttributeError, TypeError, RuntimeError):
-                continue
-        if not GTK4:
-            try:
-                result['background-color'] = context.get_background_color(flags).to_string()
-            except (AttributeError, TypeError, RuntimeError):
-                pass
-        return result
-
     def accessibility(self, widget, key):
         """Collect public native metadata and explicitly labeled GTK4 source hints."""
         source = self.accessible_source.get(key, {})
@@ -546,7 +503,7 @@ class Renderer:
         origin = 'source hint' if name else 'unknown'
         role = ''
         if GTK4:
-            role = self.scalar(widget.get_accessible_role())
+            role = self.widget_catalog.scalar(widget.get_accessible_role())
             if not name and hasattr(widget, 'get_label'):
                 label = widget.get_label()
                 if isinstance(label, str) and label.strip():
@@ -556,7 +513,7 @@ class Renderer:
         else:
             accessible = widget.get_accessible()
             if accessible is not None:
-                role = self.scalar(accessible.get_role())
+                role = self.widget_catalog.scalar(accessible.get_role())
                 name = accessible.get_name() or ''
                 description = accessible.get_description() or ''
                 origin = 'native ATK'
@@ -616,12 +573,19 @@ class Renderer:
                  'MediaKitView': ('session',), 'MediaKitControls': ('session',),
                  'MajorisUiToolbar': ('compact', 'divider'), 'MajorisUiToolbarGroup': ('visible',)}
         result = {}
-        if widget.__gtype__.name not in self.native_types:
+        if GTK4 and hasattr(widget, 'get_current_breakpoint'):
+            try:
+                breakpoint = widget.get_current_breakpoint()
+                result['current-breakpoint'] = ('none' if breakpoint is None else next((key for key, identifier in self.objects.items() if self.builder.get_object(identifier) == breakpoint), 'active (expanded template)'))
+            except (AttributeError, TypeError, RuntimeError):
+                pass
+        if widget.__gtype__.name not in self.widget_catalog.native_types:
+
             return result
         for name in names.get(widget.__gtype__.name, ()):
             try:
                 value = widget.get_property(name)
-                result[name] = ('none' if value is None else 'attached') if name == 'session' else self.scalar(value)
+                result[name] = ('none' if value is None else 'attached') if name == 'session' else self.widget_catalog.scalar(value)
             except (AttributeError, TypeError, RuntimeError):
                 continue
         return result
@@ -646,7 +610,7 @@ class Renderer:
                 if manager is not None:
                     child = manager.get_layout_child(widget)
                     if child is not None:
-                        layout = child_metadata(GObject, manager, child, self.scalar)
+                        layout = child_metadata(GObject, manager, child, self.widget_catalog.scalar)
                         layout['parentKey'] = parent_key
         except (AttributeError, TypeError, RuntimeError, ValueError, OverflowError):
             pass
@@ -675,6 +639,7 @@ class Renderer:
             if png_dimensions(png) != (pixel_width, pixel_height):
                 raise ValueError('The preview exceeds the Xvfb capture surface; reduce logical size.')
         bounds = []
+        css_nodes = {}  # Never share state-dependent evidence between frames.
         for key, identifier in self.objects.items():
             widget = self.builder.get_object(identifier)
             if not isinstance(widget, Gtk.Widget) or not widget.get_mapped():
@@ -698,7 +663,8 @@ class Renderer:
                 description = widget.get_pango_context().get_font_description()
                 state = str(widget.get_state_flags())
                 grid, layout = self.layout_evidence(widget, key)
-                bounds.append({'gridEvidence': grid, 'layoutEvidence': layout, 'key': key, 'type': widget.__gtype__.name, 'x': x, 'y': y, 'width': w, 'height': h, 'classes': classes, 'foreground': color.to_string(), 'font': description.to_string() if description else '', 'state': state, 'cssName': self.css_node(widget)['name'], 'ancestry': self.css_ancestry(widget), 'computedStyle': self.computed_style(widget), 'parentKey': self.parent_keys.get(key), 'orientation': self.scalar(widget.get_orientation()) if hasattr(widget, 'get_orientation') else '', 'accessibility': self.safe_accessibility(widget, key), 'nativeOrigin': self.native_types.get(widget.__gtype__.name, ''), 'nativeValues': self.native_values(widget)})
+                ancestry = self.style_inspector.css_ancestry(widget, cache=css_nodes)
+                bounds.append({'gridEvidence': grid, 'layoutEvidence': layout, 'key': key, 'type': widget.__gtype__.name, 'x': x, 'y': y, 'width': w, 'height': h, 'classes': classes, 'foreground': color.to_string(), 'font': description.to_string() if description else '', 'state': state, 'cssName': ancestry[0]['name'], 'ancestry': ancestry, 'computedStyle': self.style_inspector.computed_style(widget), 'parentKey': self.parent_keys.get(key), 'orientation': self.widget_catalog.scalar(widget.get_orientation()) if hasattr(widget, 'get_orientation') else '', 'accessibility': self.safe_accessibility(widget, key), 'nativeOrigin': self.widget_catalog.native_types.get(widget.__gtype__.name, ''), 'nativeValues': self.native_values(widget)})
             except (TypeError, AttributeError, RuntimeError):
                 continue
         high_contrast = Adw.StyleManager.get_default().get_high_contrast() if GTK4 else Gtk.Settings.get_default().get_property('gtk-theme-name') == 'HighContrast'
@@ -707,90 +673,29 @@ class Renderer:
                             'highContrast': high_contrast, 'requestedWidth': self.requested_width, 'requestedHeight': self.requested_height,
                             'focusKey': self.focused_key(), 'gtkVersion': int(args.gtk), 'dpi': Gtk.Settings.get_default().get_property('gtk-xft-dpi') / 1024, 'baseDpi': self.base_dpi / 1024}}
 
+    def catalog(self, request):
+        """Return available widget metadata after trusted registration."""
+        self.widget_catalog.configure_native_types(request.get('nativeControls', self.widget_catalog.native_configuration or []))
+        return self.widget_catalog.catalog()
+
+    def icons(self, request):
+        """Enumerate icons in an isolated project resource context."""
+        self.clear()
+        for path in request.get('resources', []):
+            resource = Gio.Resource.load(self.linux_path(path))
+            Gio.resources_register(resource)
+            self.resources.append(resource)
+        self.project_assets.apply(Gtk, Gdk, GTK4, request, self.linux_path, PangoCairo)
+        return self.project_assets.icons(Gtk, Gdk, GTK4)
+
+    def themes(self, _request):
+        return sorted(set(theme_names(args.gtk, [ORIGINAL_DATA_HOME, *ORIGINAL_DATA_DIRS], Path.home()) + [self.base_theme]), key=str.casefold)
+
     def inspect_css(self, request):
-        """Return native values plus a guarded, node-only diagnostic tree snapshot."""
+        """Resolve the selected widget and delegate read-only style inspection."""
         identifier = self.objects.get(request.get('key'))
         widget = self.builder.get_object(identifier) if identifier and self.builder else None
-        if not isinstance(widget, Gtk.Widget):
-            raise ValueError('Select a rendered widget first.')
-        context = widget.get_style_context()
-        flags = Gtk.StyleContextPrintFlags.SHOW_STYLE
-        if request.get('recursive', True):
-            flags |= Gtk.StyleContextPrintFlags.RECURSE
-        provenance = []
-        source_lines = {}
-        if not GTK4:
-            # GTK3 publicly exposes the section of a computed longhand. GTK4 does not.
-            properties = ['color', 'background-color', 'background-image', 'opacity', 'font-family',
-                          'font-size', 'font-weight', 'font-style', 'min-width', 'min-height',
-                          'outline-color', 'outline-width', 'outline-style', 'box-shadow', 'text-shadow',
-                          'background-repeat', 'background-position', 'background-size', 'background-clip', 'background-origin',
-                          'border-image-source', 'border-image-slice', 'border-image-width', 'border-image-repeat',
-                          'text-decoration-line', 'text-decoration-style', 'text-decoration-color',
-                          'transition-property', 'transition-duration', 'transition-delay', 'transition-timing-function']
-            properties += ['border-' + corner + '-radius' for corner in ('top-left', 'top-right', 'bottom-right', 'bottom-left')]
-            properties += [f'{name}-{side}' for name in ('margin', 'padding')
-                           for side in ('top', 'right', 'bottom', 'left')]
-            properties += [f'border-{side}-{name}' for side in ('top', 'right', 'bottom', 'left')
-                           for name in ('color', 'style', 'width')]
-            for name in properties:
-                try:
-                    section = context.get_section(name)
-                    if section is None:
-                        continue
-                    file = section.get_file()
-                    path = file.get_path() if file is not None else None
-                    uri = file.get_uri() if file is not None else ''
-                    mapped = self.css_source_paths.get(path)
-                    line_text = end_text = None
-                    end_line = section.get_end_line() + 1
-                    end_column = section.get_end_position() + 1
-                    if path:
-                        try:
-                            if path not in source_lines:
-                                source_lines[path] = Path(path).read_text(encoding='utf-8').split('\n') if Path(path).stat().st_size <= 4 * 1024 * 1024 else []
-                            lines = source_lines[path]
-                            line_text = lines[section.get_start_line()]
-                            end_text = lines[end_line - 1]
-                        except (OSError, UnicodeError, IndexError):
-                            pass
-                    provenance.append({'property': name, 'path': mapped or path or uri,
-                                       'endLine': end_line, 'endColumn': end_column,
-                                       'lineText': line_text, 'endLineText': end_text,
-                                       'line': section.get_start_line() + 1,
-                                       'column': section.get_start_position() + 1,
-                                       'staged': mapped is not None})
-                except (AttributeError, TypeError, RuntimeError):
-                    continue
-        computed = self.computed_style(widget)
-        computed['color'] = (context.get_color() if GTK4 else context.get_color(widget.get_state_flags())).to_string()
-        description = widget.get_pango_context().get_font_description()
-        computed['font (Pango context)'] = description.to_string() if description else ''
-        root = widget
-        while root.get_parent() is not None:
-            root = root.get_parent()
-        nodes, node_warning = [], ''
-        try:
-            raw = root.get_style_context().to_string(Gtk.StyleContextPrintFlags.RECURSE)
-            nodes = parse_nodes(raw, 4 if GTK4 else 3)
-        except (ValueError, RuntimeError, TypeError, AttributeError) as error:
-            node_warning = str(error)
-        # Read native named colors from the selected widget's context, not from a guessed provider.
-        colors = {}
-        for name in request.get('colorNames', [])[:512]:
-            if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]*', name):
-                continue
-            try:
-                found, rgba = context.lookup_color(name)
-                if found:
-                    colors[name] = rgba.to_string()
-            except (AttributeError, TypeError, RuntimeError):
-                continue
-        return {'text': context.to_string(flags), 'provenance': provenance,
-                'nodes': nodes, 'nodeWarning': node_warning, 'namedColors': colors,
-                'gtkMinor': Gtk.get_minor_version(),
-                'ancestry': self.css_ancestry(widget, siblings=True),
-                'computed': computed, 'gtkVersion': 4 if GTK4 else 3}
+        return self.style_inspector.inspect_css(widget, request, self.css_source_paths)
 
     def input(self, request):
         if not self.window:
@@ -819,125 +724,22 @@ class Renderer:
         subprocess.run(commands, check=True, timeout=5)
 
 
-renderer = Renderer()
-loop = GLib.MainLoop()
 
-
-def respond(result=None, error=None):
-    print(json.dumps({'error': str(error)} if error is not None else {'result': result}, ensure_ascii=True), flush=True)
-
-
-def finish_capture():
+def main():
+    """Run one disposable native rendering session."""
+    renderer = Renderer()
+    loop = GLib.MainLoop()
+    protocol = RendererProtocol(renderer, GLib.timeout_add, loop.quit, sys.stdin, sys.stdout,
+                                wayland=WAYLAND_QUALIFICATION)
+    GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, protocol.on_input)
     try:
-        respond(renderer.capture())
-    except Exception as error:
-        respond(error=error)
-    return False
-
-
-def inspect_accessibility():
-    if not renderer.window:
-        raise ValueError('Render a widget first.')
-    output = tempfile.TemporaryFile()
-    try:
-        worker = subprocess.Popen([sys.executable, str(Path(__file__).with_name('atspi_inspector.py')), str(os.getpid())],
-                                  stdout=output, stderr=subprocess.DEVNULL)
-    except Exception:
-        output.close()
-        raise
-    import time
-    deadline = time.monotonic() + 15
-
-    def poll():
-        if worker.poll() is None and time.monotonic() < deadline:
-            return True
+        loop.run()
+    finally:
         try:
-            if worker.poll() is None:
-                worker.kill()
-                worker.wait()
-                raise TimeoutError('AT-SPI reader timed out.')
-            output.seek(0)
-            if worker.returncode:
-                raise RuntimeError('AT-SPI reader exited unsuccessfully.')
-            result = json.loads(output.read(4 * 1024 * 1024))
-            from collections import Counter
-            ids = {identifier: key for key, identifier in renderer.objects.items()}
-            nodes = result.get('nodes', [])
-            counts = Counter(node.get('accessibleId') for node in nodes)
-            for node in nodes:
-                identifier = node.get('accessibleId')
-                node['widgetKey'] = ids.get(identifier) if identifier and counts[identifier] == 1 else None
-            respond(result)
-        except Exception as error:
-            respond(error=error)
+            protocol.close()
         finally:
-            output.close()
-        return False
-
-    GLib.timeout_add(50, poll)
+            renderer.clear()
 
 
-def probe_focus(include_before=False):
-    before = renderer.capture()
-    renderer.input({'kind': 'focus-step', 'backwards': False})
-
-    def finish():
-        try:
-            after = renderer.capture()
-            result = {'frame': after, 'measurement': measure_focus(before, after)}
-            if include_before:
-                result['beforePng'] = before['png']
-            respond(result)
-        except Exception as error:
-            respond(error=error)
-        return False
-
-    GLib.timeout_add(350, finish)
-
-
-def on_input(_source, _condition):
-    line = sys.stdin.readline()
-    if not line:
-        loop.quit()
-        return False
-    try:
-        request = json.loads(line)
-        method = request.get('method')
-        if method == 'catalog':
-            renderer.configure_native_types(request.get('nativeControls', renderer.native_configuration or []))
-            respond(renderer.catalog())
-        elif method == 'render':
-            renderer.render(request)
-            if WAYLAND_QUALIFICATION:
-                import time
-                deadline = time.monotonic() + 5
-
-                def wait_fullscreen():
-                    if renderer.window.is_fullscreen() or time.monotonic() >= deadline:
-                        return finish_capture()
-                    return True
-
-                GLib.timeout_add(700, wait_fullscreen)
-            else:
-                GLib.timeout_add(180, finish_capture)
-        elif method == 'input':
-            renderer.input(request)
-            GLib.timeout_add(100, finish_capture)
-        elif method == 'capture':
-            respond(renderer.capture())
-        elif method == 'inspect-accessibility':
-            inspect_accessibility()
-        elif method == 'probe-focus':
-            probe_focus(request.get('includeBefore') is True)
-        elif method == 'inspect-css':
-            respond(renderer.inspect_css(request))
-        else:
-            raise ValueError('Unknown request method.')
-    except Exception as error:
-        respond(error=error)
-    return True
-
-
-GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, on_input)
-loop.run()
-renderer.clear()
+if __name__ == '__main__':
+    main()

@@ -80,7 +80,24 @@ class ShellSessionTests(unittest.TestCase):
             SESSION.cleanup_transport(marked)
             self.assertFalse(marked.exists())
 
+    def test_desktop_layout_cleanup_is_scoped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marked = Path(directory) / ('gnome-designer-shell-' + 'b' * 32)
+            marked.mkdir()
+            (marked / 'owner').write_text(marked.name)
+            (marked / 'desktop-layout-request-demo@majoris.local.json').touch()
+            (marked / 'desktop-layout-status-demo@majoris.local.json').touch()
+            (marked / 'desktop-layout-unrelated.json').write_text('keep')
+            SESSION.cleanup_transport(marked)
+            self.assertEqual([file.name for file in marked.iterdir()], ['desktop-layout-unrelated.json'])
+
     def test_supervisor_stages_unsaved_css_and_terminates(self):
+        self.check_staging('overlay')
+
+    def test_supervisor_stages_base_css(self):
+        self.check_staging('base')
+
+    def check_staging(self, mode):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / 'theme.css'
@@ -90,7 +107,7 @@ class ShellSessionTests(unittest.TestCase):
             profile = root / 'profile'
             profile.mkdir()
             (session / 'heartbeat').touch()
-            SESSION.atomic_json(session / 'style.json', {'revision': 1, 'text': '.panel { color: red; }'})
+            SESSION.atomic_json(session / 'style.json', {'revision': 1, 'text': '.panel { color: red; }', 'mode': mode})
             shell = MagicMock()
             shell.poll.return_value = None
             shell.pid = 4321
@@ -111,7 +128,7 @@ class ShellSessionTests(unittest.TestCase):
                 self.assertEqual(launch.call_args.kwargs['env']['GNOME_DESIGNER_SESSION'], str(session))
                 kill.assert_called_once_with(4321, SESSION.signal.SIGTERM)
             extension = profile / 'data/gnome-shell/extensions/preview@gnome-designer.local'
-            self.assertEqual(SESSION.read_json(extension / 'style-ready.json'), {'revision': 1, 'filename': 'style-1.css'})
+            self.assertEqual(SESSION.read_json(extension / 'style-ready.json'), {'revision': 1, 'filename': 'style-1.css', 'mode': mode})
             self.assertEqual((extension / 'style-1.css').read_text(), '.panel { color: red; }')
             self.assertEqual(source.read_text(), '/* original */')
 

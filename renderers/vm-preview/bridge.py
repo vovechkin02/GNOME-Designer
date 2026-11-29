@@ -9,6 +9,9 @@ import sys
 import tempfile
 import time
 import uuid
+import struct
+from console_actions import input_action, require, snapshots
+from gnome_designer_vm_scene import UPLOAD_LIMIT
 
 UUID = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', re.I)
 GUEST = '/usr/local/libexec/gnome-designer-vm-guest'
@@ -35,6 +38,9 @@ class LibvirtBridge:
     def virsh(self, *args):
         return run(*self.prefix, *args)
 
+    def virsh_long(self, *args):
+        return run(*self.prefix, *args, timeout=600)
+
     def agent(self, command, arguments):
         message = json.dumps({'execute': command, 'arguments': arguments}, separators=(',', ':'))
         reply = json.loads(self.virsh('qemu-agent-command', self.domain, message))
@@ -50,7 +56,7 @@ class LibvirtBridge:
             if status.get('domainUuid', '').lower() != self.domain:
                 raise RuntimeError('Guest identity verification failed before upload')
             data = base64.b64decode(css, validate=True)
-            if not data or len(data) > 4 * 1024 * 1024:
+            if not data or len(data) > (UPLOAD_LIMIT if operation == 'apply-assets' else 4 * 1024 * 1024):
                 raise ValueError('Invalid CSS payload size')
             upload = uuid.uuid4().hex
             handle = self.agent('guest-file-open', {'path': '/var/lib/gnome-designer-vm/upload-' + upload, 'mode': 'wb'})
@@ -93,27 +99,47 @@ class LibvirtBridge:
                 raise ValueError('Invalid or oversized PNG')
             return {'png': base64.b64encode(png).decode(), 'domainUuid': self.domain}
 
-    def execute(self, operation, css=None):
+    def execute(self, operation, css=None, value=None):
         if operation == 'capture':
+            require(self)
             return self.capture()
+        if operation == 'inspect':
+            require(self, 'allowActorInspection')
+            capture = self.capture()
+            scene = self.guest('inspect')['scene']
+            width, height = struct.unpack('>II', base64.b64decode(capture['png'])[16:24])
+            if (width, height) != (scene['width'], scene['height']):
+                raise ValueError('Actor stage and console dimensions differ; use one unscaled guest monitor')
+            capture['scene'] = scene
+            return capture
+        if operation == 'input':
+            input_action(self, value)
+            return {'domainUuid': self.domain}
+        if operation.startswith('snapshot-'):
+            return snapshots(self, operation, value)
+        if operation == 'apply-assets':
+            if not isinstance(css, str) or len(css) > (UPLOAD_LIMIT * 4 // 3 + 4):
+                raise ValueError('Theme package too large or missing')
+            return self.guest(operation, css)
         if operation == 'wake':
+            require(self, 'allowInput')
             self.virsh('send-key', self.domain, '--codeset', 'linux', '--holdtime', '80', 'KEY_SPACE')
             return {'domainUuid': self.domain}
-        if operation in ('status', 'apply', 'restore', 'restart-gdm', 'lock'):
-            if operation == 'apply' and (not isinstance(css, str) or len(css) > 5_600_000):
+        if operation in ('status', 'apply', 'validate', 'restore', 'restart-gdm', 'lock'):
+            if operation in ('apply', 'validate') and (not isinstance(css, str) or len(css) > 5_600_000):
                 raise ValueError('CSS payload too large or missing')
-            return self.guest(operation, css if operation == 'apply' else None)
+            return self.guest(operation, css if operation in ('apply', 'validate') else None)
         raise ValueError('Unsupported VM operation')
 
 
 def main():
     try:
-        data = sys.stdin.buffer.read(6 * 1024 * 1024 + 1)
-        if len(data) > 6 * 1024 * 1024:
+        data = sys.stdin.buffer.read(25 * 1024 * 1024 + 1)
+        if len(data) > 25 * 1024 * 1024:
             raise ValueError('Request exceeds limit')
         request = json.loads(data)
         bridge = LibvirtBridge(request['uri'], request['domainUuid'])
-        print(json.dumps({'result': bridge.execute(request['operation'], request.get('css'))}))
+        print(json.dumps({'result': bridge.execute(request['operation'], request.get('css'), request.get('value'))}))
     except Exception as error:
         print(json.dumps({'error': str(error)}))
         return 1

@@ -1,24 +1,42 @@
-GNOME-Designer 0.16.0 packaging checks
+GNOME-Designer 0.29.0 packaging checks
 
-PASS: 9/9 advanced quality tests (bounded AT-SPI tree model, partial/unavailable evidence, opaque sRGB contrast, actual PNG focus perimeter measurements, focus interior exclusion, native fractional evidence, quality gates, private session isolation and manifest loading).
-PASS: 1/1 independent native GTK3/libatspi private D-Bus fixture. Separate client selected the fixture application by PID and retrieved both expected accessible names. The private session supervisor preserved clean stdout even when the AT-SPI registry logged startup messages (verified zero protocol contamination).
-PASS: native GTK3 cascade tests (4/4).
-PASS: CSS node tests (4/4).
-PASS: CSS staging tests (4/4).
-PASS: native GTK3 Builder layout fixture tests (2/2).
-PASS: independent layout metadata tests (2/2).
-PASS: native control/manager registry tests (9/9; mocked qualification runner and registry, not installed Majoris libraries).
-PASS: native GTK3 accessibility/scale tests (1/1 each at 1x and 2x).
-PASS: preview quality tests (5/5).
-PASS: Shell supervisor tests (7/7).
-PASS: visual regression tests (2/2).
-PASS: native librsvg tests (2/2).
-PASS: SVG Boolean tests (6/6).
-PASS: VM integration tests (11 passed, one skipped: GLib GResource CLI tools unavailable).
-Total: 70 passed, 1 skipped (counts two GTK3 scale runs separately).
-PASS: Python AST (32 files), JavaScript (1 file) and shell syntax (5 files), XML (20 files) and JSON (9 files) parsing, solution/project references, advanced sample manifest loading.
-PASS: .NET 11 target retained, 0.16.0 version metadata, 116 registered C# core test cases (3 new advanced quality cases, not executed).
-PASS: fractional runner reports all three cases unavailable with missing Sway/grim instead of claiming a fractional scale.
-NOT RUN: .NET 11 build, C# core harness, Windows smoke test, PyGObject renderer protocol, GTK4 AT-SPI and focus fixtures, actual Wayland fractional scale, actual custom layout manager and Majoris native rendering, GNOME Shell and VM runtime.
-Reason: no .NET 11 SDK, Windows desktop, PyGObject, GTK4, Sway/grim, installed Majoris libraries or provisioned GNOME VM in packaging environment.
-Limitations: paired focus perimeter metrics and rendered pixel samples are diagnostic evidence, not WCAG certification. Full Orca speech traversal and automatic glyph segmentation remain outstanding. Headless Wayland capture-only runner requires target qualification; normal interactive design canvas remains integer-scale X11.
+/usr/bin/python3 tests/test_advanced_quality.py | 0 | 9 passed | 0 skipped
+/usr/bin/python3 tests/test_css_staging.py | 0 | 4 passed | 0 skipped
+/usr/bin/python3 tests/test_design_templates.py | 0 | 9 passed | 0 skipped
+/usr/bin/python3 tests/test_gallery_samples.py | 0 | 6 passed | 0 skipped
+/usr/bin/python3 tests/test_layout_metadata.py | 0 | 2 passed | 0 skipped
+/usr/bin/python3 tests/test_native_controls.py | 0 | 9 passed | 0 skipped
+/usr/bin/python3 tests/test_preview_quality.py | 0 | 5 passed | 0 skipped
+/usr/bin/python3 tests/test_project_resources.py | 0 | 9 passed | 1 skipped
+/usr/bin/python3 tests/test_renderer_protocol.py | 0 | 10 passed | 0 skipped
+/usr/bin/python3 tests/test_shell_session.py | 0 | 9 passed | 0 skipped
+/usr/bin/python3 tests/test_svg_boolean.py | 0 | 6 passed | 0 skipped
+/usr/bin/python3 tests/test_svg_preview.py | 0 | 2 passed | 0 skipped
+/usr/bin/python3 tests/test_visual_suite.py | 0 | 2 passed | 0 skipped
+/usr/bin/python3 tests/test_vm_appearance.py | 0 | 16 passed | 1 skipped
+/usr/bin/python3 tests/test_vm_preview.py | 0 | 11 passed | 1 skipped
+node --test tests/test_shell_adapters.mjs | 0 | 6 passed | 0 skipped
+xvfb-run -a -s '-screen 0 1920x1080x24' env GDK_SCALE=1 /usr/bin/python3 tests/test_gtk3_accessibility.py | 0 | 1 passed | 0 skipped
+xvfb-run -a -s '-screen 0 3840x2160x24' env GDK_SCALE=2 /usr/bin/python3 tests/test_gtk3_accessibility.py | 0 | 1 passed | 0 skipped
+xvfb-run -a /usr/bin/python3 renderers/private_session.py /usr/bin/python3 tests/test_gtk3_atspi.py | 0 | 1 passed | 0 skipped
+xvfb-run -a /usr/bin/python3 tests/test_css_nodes.py | 0 | 4 passed | 0 skipped
+xvfb-run -a /usr/bin/python3 tests/test_gtk3_css_cascade.py | 0 | 4 passed | 0 skipped
+xvfb-run -a /usr/bin/python3 tests/test_gtk3_design_policy.py | 0 | 2 passed | 0 skipped
+xvfb-run -a /usr/bin/python3 tests/test_gtk3_design_templates.py | 0 | 1 passed | 0 skipped
+xvfb-run -a /usr/bin/python3 tests/test_gtk3_gallery.py | 0 | 1 passed | 0 skipped
+xvfb-run -a /usr/bin/python3 tests/test_gtk3_layout_builder.py | 0 | 2 passed | 0 skipped
+xvfb-run -a /usr/bin/python3 tests/test_gtk3_visual_properties.py | 0 | 4 passed | 0 skipped
+/usr/bin/python3 tests/test_renderer_performance.py | 0 | 3 passed | 0 skipped
+/usr/bin/python3 tests/test_theme_project.py | 0 | 7 passed | 1 skipped
+xvfb-run -a /usr/bin/python3 tests/test_gtk3_theme_project.py | 0 | 2 passed | 0 skipped
+xvfb-run -a /usr/bin/python3 tests/test_gtk3_widget_identity.py | 0 | 1 passed | 0 skipped
+node --test tests/test_desktop_layout.mjs | 0 | 9 passed | 0 skipped
+/usr/bin/python3 tests/test_private_session_lifetime.py | 0 | 2 passed | 0 skipped
+TOTAL 160 passed, 4 skipped; failures: 0
+
+PASS: architecture guard.
+PASS: static source syntax and project validation: {'XML': 32, 'Python': 58, 'JavaScript': 10, 'JSON': 16, 'Shell': 6}; solution/project references and version metadata.
+C# core registration: 200 cases (7 new), not executed.
+NOT RUN: .NET 11 compilation, Windows smoke tests, native GTK4/PyGObject, actual GNOME Shell/GDM/VM and Majoris controls.
+Three GResource tests and one real Sass compiler test skipped.
+Two new protocol tests use doubles; two new real private-session tests verify direct Linux child and D-Bus shutdown, not Windows/WSL process-tree termination.

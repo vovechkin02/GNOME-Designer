@@ -1,0 +1,9 @@
+/* Shell source example; not intended for the GTK parser. */
+.dock-icon {
+    width: 48px;
+    height: 32px;
+    icon-size: 48px;
+}
+.context-menu .menu-item {
+    padding: 8px;
+}

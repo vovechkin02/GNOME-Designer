@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "settings": {
+    "home": {
+      "width": 400,
+      "height": 384,
+      "searchHeight": 32,
+      "columns": 4,
+      "gridGap": 8,
+      "padding": 16,
+      "sectionGap": 16
+    },
+    "dock": {
+      "edge": "bottom",
+      "alignment": "start",
+      "iconSize": 48,
+      "gap": 8,
+      "padding": 8,
+      "margin": 8,
+      "indicatorSize": 4
+    },
+    "topBar": {
+      "height": 30,
+      "gap": 8,
+      "padding": 8,
+      "alignment": "center"
+    },
+    "notifications": {
+      "anchor": "top-right",
+      "width": 360,
+      "margin": 16,
+      "gap": 8
+    },
+    "contextMenu": {
+      "rowHeight": 32,
+      "gap": 4,
+      "padding": 8,
+      "separatorGap": 8
+    }
+  }
+}

@@ -1,0 +1,6 @@
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <template class="ExampleBadge" parent="GtkBox">
+    <child><object class="GtkLabel" id="badge_label"><property name="label">Design preview</property><style><class name="dim-label"/></style></object></child>
+  </template>
+</interface>

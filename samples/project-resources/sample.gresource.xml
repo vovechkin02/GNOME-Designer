@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/com/majoris/designer/sample">
+    <file alias="ui/window.ui">window.ui</file>
+    <file alias="icons/designer-sample-symbolic.svg">designer-sample-symbolic.svg</file>
+    <file alias="styles/sample.css">sample.css</file>
+  </gresource>
+</gresources>

@@ -1,0 +1,12 @@
+[Icon Theme]
+Name=Majoris Sample
+Comment=GNOME-Designer resource discovery fixture
+Inherits=hicolor
+Directories=scalable/actions
+
+[scalable/actions]
+Size=16
+MinSize=8
+MaxSize=128
+Type=Scalable
+Context=Actions

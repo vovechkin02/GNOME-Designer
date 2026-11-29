@@ -1,0 +1,2119 @@
+[
+  {
+    "id": "GtkButton-3",
+    "type": "GtkButton",
+    "title": "GtkButton",
+    "category": "Buttons",
+    "toolkit": 3,
+    "description": "Native GtkButton visual fixture.",
+    "variants": [
+      "Default",
+      "suggested-action",
+      "destructive-action",
+      "flat",
+      "circular"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "active",
+      "focused",
+      "disabled",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkButton-4",
+    "type": "GtkButton",
+    "title": "GtkButton",
+    "category": "Buttons",
+    "toolkit": 4,
+    "description": "Native GtkButton visual fixture.",
+    "variants": [
+      "Default",
+      "suggested-action",
+      "destructive-action",
+      "flat",
+      "circular"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "active",
+      "focused",
+      "disabled",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkToggleButton-3",
+    "type": "GtkToggleButton",
+    "title": "GtkToggleButton",
+    "category": "Buttons",
+    "toolkit": 3,
+    "description": "Native GtkToggleButton visual fixture.",
+    "variants": [
+      "Default",
+      "flat"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "active",
+      "focused",
+      "disabled",
+      "checked",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkToggleButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkToggleButton-4",
+    "type": "GtkToggleButton",
+    "title": "GtkToggleButton",
+    "category": "Buttons",
+    "toolkit": 4,
+    "description": "Native GtkToggleButton visual fixture.",
+    "variants": [
+      "Default",
+      "flat"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "active",
+      "focused",
+      "disabled",
+      "checked",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkToggleButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkCheckButton-3",
+    "type": "GtkCheckButton",
+    "title": "GtkCheckButton",
+    "category": "Buttons",
+    "toolkit": 3,
+    "description": "Native GtkCheckButton visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "active",
+      "focused",
+      "disabled",
+      "checked",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkCheckButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkCheckButton-4",
+    "type": "GtkCheckButton",
+    "title": "GtkCheckButton",
+    "category": "Buttons",
+    "toolkit": 4,
+    "description": "Native GtkCheckButton visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "active",
+      "focused",
+      "disabled",
+      "checked",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkCheckButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkRadioButton-3",
+    "type": "GtkRadioButton",
+    "title": "GtkRadioButton",
+    "category": "Buttons",
+    "toolkit": 3,
+    "description": "Native GtkRadioButton visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "checked",
+      "disabled",
+      "focused"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkRadioButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkSwitch-3",
+    "type": "GtkSwitch",
+    "title": "GtkSwitch",
+    "category": "Buttons",
+    "toolkit": 3,
+    "description": "Native GtkSwitch visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "checked",
+      "disabled",
+      "focused",
+      "hover"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkSwitch\" id=\"sample\"><property name=\"halign\">center</property><property name=\"valign\">center</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkSwitch-4",
+    "type": "GtkSwitch",
+    "title": "GtkSwitch",
+    "category": "Buttons",
+    "toolkit": 4,
+    "description": "Native GtkSwitch visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "checked",
+      "disabled",
+      "focused",
+      "hover"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkSwitch\" id=\"sample\"><property name=\"halign\">center</property><property name=\"valign\">center</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkLinkButton-3",
+    "type": "GtkLinkButton",
+    "title": "GtkLinkButton",
+    "category": "Buttons",
+    "toolkit": 3,
+    "description": "Disabled sample link; no external navigation.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkLinkButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property><property name=\"uri\">https://example.invalid</property><property name=\"sensitive\">false</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkLinkButton-4",
+    "type": "GtkLinkButton",
+    "title": "GtkLinkButton",
+    "category": "Buttons",
+    "toolkit": 4,
+    "description": "Disabled sample link; no external navigation.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkLinkButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property><property name=\"uri\">https://example.invalid</property><property name=\"sensitive\">false</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkEntry-3",
+    "type": "GtkEntry",
+    "title": "GtkEntry",
+    "category": "Text and input",
+    "toolkit": 3,
+    "description": "Native GtkEntry visual fixture.",
+    "variants": [
+      "Default",
+      "error",
+      "warning",
+      "success"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkEntry\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"placeholder-text\">{{placeholder}}</property><property name=\"text\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkEntry-4",
+    "type": "GtkEntry",
+    "title": "GtkEntry",
+    "category": "Text and input",
+    "toolkit": 4,
+    "description": "Native GtkEntry visual fixture.",
+    "variants": [
+      "Default",
+      "error",
+      "warning",
+      "success"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkEntry\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"placeholder-text\">{{placeholder}}</property><property name=\"text\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkSearchEntry-3",
+    "type": "GtkSearchEntry",
+    "title": "GtkSearchEntry",
+    "category": "Text and input",
+    "toolkit": 3,
+    "description": "Native GtkSearchEntry visual fixture.",
+    "variants": [
+      "Default",
+      "error",
+      "warning",
+      "success"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkSearchEntry\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"placeholder-text\">{{placeholder}}</property><property name=\"text\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkSearchEntry-4",
+    "type": "GtkSearchEntry",
+    "title": "GtkSearchEntry",
+    "category": "Text and input",
+    "toolkit": 4,
+    "description": "Native GtkSearchEntry visual fixture.",
+    "variants": [
+      "Default",
+      "error",
+      "warning",
+      "success"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkSearchEntry\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"placeholder-text\">{{placeholder}}</property><property name=\"text\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkPasswordEntry-4",
+    "type": "GtkPasswordEntry",
+    "title": "GtkPasswordEntry",
+    "category": "Text and input",
+    "toolkit": 4,
+    "description": "Native GtkPasswordEntry visual fixture.",
+    "variants": [
+      "Default",
+      "error",
+      "warning",
+      "success"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkPasswordEntry\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"placeholder-text\">{{placeholder}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkLabel-3",
+    "type": "GtkLabel",
+    "title": "GtkLabel",
+    "category": "Text and input",
+    "toolkit": 3,
+    "description": "Native GtkLabel visual fixture.",
+    "variants": [
+      "Default",
+      "dim-label",
+      "title",
+      "heading",
+      "caption",
+      "monospace"
+    ],
+    "states": [
+      "normal",
+      "disabled",
+      "selected"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkLabel\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property><property name=\"wrap\">true</property><property name=\"max-width-chars\">32</property><property name=\"selectable\">true</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkLabel-4",
+    "type": "GtkLabel",
+    "title": "GtkLabel",
+    "category": "Text and input",
+    "toolkit": 4,
+    "description": "Native GtkLabel visual fixture.",
+    "variants": [
+      "Default",
+      "dim-label",
+      "title",
+      "heading",
+      "caption",
+      "monospace"
+    ],
+    "states": [
+      "normal",
+      "disabled",
+      "selected"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkLabel\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property><property name=\"wrap\">true</property><property name=\"max-width-chars\">32</property><property name=\"selectable\">true</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkTextView-3",
+    "type": "GtkTextView",
+    "title": "GtkTextView",
+    "category": "Text and input",
+    "toolkit": 3,
+    "description": "Native GtkTextView visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkTextView\" id=\"sample\"><property name=\"wrap-mode\">word-char</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkTextView-4",
+    "type": "GtkTextView",
+    "title": "GtkTextView",
+    "category": "Text and input",
+    "toolkit": 4,
+    "description": "Native GtkTextView visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkTextView\" id=\"sample\"><property name=\"wrap-mode\">word-char</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkSpinButton-3",
+    "type": "GtkSpinButton",
+    "title": "GtkSpinButton",
+    "category": "Numeric",
+    "toolkit": 3,
+    "description": "Native GtkSpinButton visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkAdjustment\" id=\"adjustment\"><property name=\"lower\">0</property><property name=\"upper\">100</property><property name=\"step-increment\">1</property><property name=\"page-increment\">10</property><property name=\"value\">{{value}}</property></object><object class=\"GtkSpinButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"adjustment\">adjustment</property><property name=\"digits\">0</property><property name=\"numeric\">true</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkSpinButton-4",
+    "type": "GtkSpinButton",
+    "title": "GtkSpinButton",
+    "category": "Numeric",
+    "toolkit": 4,
+    "description": "Native GtkSpinButton visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkAdjustment\" id=\"adjustment\"><property name=\"lower\">0</property><property name=\"upper\">100</property><property name=\"step-increment\">1</property><property name=\"page-increment\">10</property><property name=\"value\">{{value}}</property></object><object class=\"GtkSpinButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"adjustment\">adjustment</property><property name=\"digits\">0</property><property name=\"numeric\">true</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkScale-3",
+    "type": "GtkScale",
+    "title": "GtkScale",
+    "category": "Numeric",
+    "toolkit": 3,
+    "description": "Native GtkScale visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkAdjustment\" id=\"adjustment\"><property name=\"lower\">0</property><property name=\"upper\">100</property><property name=\"step-increment\">1</property><property name=\"page-increment\">10</property><property name=\"value\">{{value}}</property></object><object class=\"GtkScale\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"adjustment\">adjustment</property><property name=\"orientation\">horizontal</property><property name=\"draw-value\">true</property><property name=\"width-request\">180</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkScale-4",
+    "type": "GtkScale",
+    "title": "GtkScale",
+    "category": "Numeric",
+    "toolkit": 4,
+    "description": "Native GtkScale visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkAdjustment\" id=\"adjustment\"><property name=\"lower\">0</property><property name=\"upper\">100</property><property name=\"step-increment\">1</property><property name=\"page-increment\">10</property><property name=\"value\">{{value}}</property></object><object class=\"GtkScale\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"adjustment\">adjustment</property><property name=\"orientation\">horizontal</property><property name=\"draw-value\">true</property><property name=\"width-request\">180</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkScrollbar-3",
+    "type": "GtkScrollbar",
+    "title": "GtkScrollbar",
+    "category": "Numeric",
+    "toolkit": 3,
+    "description": "Native GtkScrollbar visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkAdjustment\" id=\"adjustment\"><property name=\"lower\">0</property><property name=\"upper\">100</property><property name=\"step-increment\">1</property><property name=\"page-increment\">10</property><property name=\"value\">{{value}}</property></object><object class=\"GtkScrollbar\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"adjustment\">adjustment</property><property name=\"orientation\">horizontal</property><property name=\"width-request\">180</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkScrollbar-4",
+    "type": "GtkScrollbar",
+    "title": "GtkScrollbar",
+    "category": "Numeric",
+    "toolkit": 4,
+    "description": "Native GtkScrollbar visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkAdjustment\" id=\"adjustment\"><property name=\"lower\">0</property><property name=\"upper\">100</property><property name=\"step-increment\">1</property><property name=\"page-increment\">10</property><property name=\"value\">{{value}}</property></object><object class=\"GtkScrollbar\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"adjustment\">adjustment</property><property name=\"orientation\">horizontal</property><property name=\"width-request\">180</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkProgressBar-3",
+    "type": "GtkProgressBar",
+    "title": "GtkProgressBar",
+    "category": "Indicators",
+    "toolkit": 3,
+    "description": "Native GtkProgressBar visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkProgressBar\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"fraction\">{{fraction}}</property><property name=\"show-text\">true</property><property name=\"text\">{{label}}</property><property name=\"width-request\">180</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkProgressBar-4",
+    "type": "GtkProgressBar",
+    "title": "GtkProgressBar",
+    "category": "Indicators",
+    "toolkit": 4,
+    "description": "Native GtkProgressBar visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkProgressBar\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"fraction\">{{fraction}}</property><property name=\"show-text\">true</property><property name=\"text\">{{label}}</property><property name=\"width-request\">180</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkLevelBar-3",
+    "type": "GtkLevelBar",
+    "title": "GtkLevelBar",
+    "category": "Indicators",
+    "toolkit": 3,
+    "description": "Native GtkLevelBar visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkLevelBar\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"min-value\">0</property><property name=\"max-value\">100</property><property name=\"value\">{{value}}</property><property name=\"width-request\">180</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkLevelBar-4",
+    "type": "GtkLevelBar",
+    "title": "GtkLevelBar",
+    "category": "Indicators",
+    "toolkit": 4,
+    "description": "Native GtkLevelBar visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkLevelBar\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"min-value\">0</property><property name=\"max-value\">100</property><property name=\"value\">{{value}}</property><property name=\"width-request\">180</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkSpinner-3",
+    "type": "GtkSpinner",
+    "title": "GtkSpinner",
+    "category": "Indicators",
+    "toolkit": 3,
+    "description": "Native GtkSpinner visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkSpinner\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"active\">true</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkSpinner-4",
+    "type": "GtkSpinner",
+    "title": "GtkSpinner",
+    "category": "Indicators",
+    "toolkit": 4,
+    "description": "Native GtkSpinner visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkSpinner\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"spinning\">true</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkImage-3",
+    "type": "GtkImage",
+    "title": "GtkImage",
+    "category": "Images",
+    "toolkit": 3,
+    "description": "Native GtkImage visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkImage\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"icon-name\">folder-symbolic</property><property name=\"pixel-size\">48</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkImage-4",
+    "type": "GtkImage",
+    "title": "GtkImage",
+    "category": "Images",
+    "toolkit": 4,
+    "description": "Native GtkImage visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkImage\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"icon-name\">folder-symbolic</property><property name=\"pixel-size\">48</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkSeparator-3",
+    "type": "GtkSeparator",
+    "title": "GtkSeparator",
+    "category": "Containers",
+    "toolkit": 3,
+    "description": "Native GtkSeparator visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkSeparator\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"orientation\">horizontal</property><property name=\"width-request\">180</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkSeparator-4",
+    "type": "GtkSeparator",
+    "title": "GtkSeparator",
+    "category": "Containers",
+    "toolkit": 4,
+    "description": "Native GtkSeparator visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkSeparator\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"orientation\">horizontal</property><property name=\"width-request\">180</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkFrame-3",
+    "type": "GtkFrame",
+    "title": "GtkFrame",
+    "category": "Containers",
+    "toolkit": 3,
+    "description": "Native GtkFrame visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkFrame\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkFrame-4",
+    "type": "GtkFrame",
+    "title": "GtkFrame",
+    "category": "Containers",
+    "toolkit": 4,
+    "description": "Native GtkFrame visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkFrame\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkExpander-3",
+    "type": "GtkExpander",
+    "title": "GtkExpander",
+    "category": "Containers",
+    "toolkit": 3,
+    "description": "Native GtkExpander visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled",
+      "focused"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkExpander\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property><property name=\"expanded\">true</property><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkExpander-4",
+    "type": "GtkExpander",
+    "title": "GtkExpander",
+    "category": "Containers",
+    "toolkit": 4,
+    "description": "Native GtkExpander visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled",
+      "focused"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkExpander\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"label\">{{label}}</property><property name=\"expanded\">true</property><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkRevealer-3",
+    "type": "GtkRevealer",
+    "title": "GtkRevealer",
+    "category": "Containers",
+    "toolkit": 3,
+    "description": "Native GtkRevealer visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkRevealer\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"reveal-child\">true</property><property name=\"transition-type\">slide-down</property><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkRevealer-4",
+    "type": "GtkRevealer",
+    "title": "GtkRevealer",
+    "category": "Containers",
+    "toolkit": 4,
+    "description": "Native GtkRevealer visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkRevealer\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"reveal-child\">true</property><property name=\"transition-type\">slide-down</property><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkBox-3",
+    "type": "GtkBox",
+    "title": "GtkBox",
+    "category": "Containers",
+    "toolkit": 3,
+    "description": "Native GtkBox visual fixture.",
+    "variants": [
+      "Default",
+      "linked",
+      "toolbar"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkBox\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"spacing\">8</property><property name=\"orientation\">vertical</property><child><object class=\"GtkButton\"><property name=\"label\">{{label}}</property></object></child><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkBox-4",
+    "type": "GtkBox",
+    "title": "GtkBox",
+    "category": "Containers",
+    "toolkit": 4,
+    "description": "Native GtkBox visual fixture.",
+    "variants": [
+      "Default",
+      "linked",
+      "toolbar"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkBox\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"spacing\">8</property><property name=\"orientation\">vertical</property><child><object class=\"GtkButton\"><property name=\"label\">{{label}}</property></object></child><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkListBox-3",
+    "type": "GtkListBox",
+    "title": "GtkListBox",
+    "category": "Lists and models",
+    "toolkit": 3,
+    "description": "Native GtkListBox visual fixture.",
+    "variants": [
+      "Default",
+      "boxed-list",
+      "navigation-sidebar"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkListBox\" id=\"sample\"><property name=\"selection-mode\">single</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkListBox-4",
+    "type": "GtkListBox",
+    "title": "GtkListBox",
+    "category": "Lists and models",
+    "toolkit": 4,
+    "description": "Native GtkListBox visual fixture.",
+    "variants": [
+      "Default",
+      "boxed-list",
+      "navigation-sidebar"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkListBox\" id=\"sample\"><property name=\"selection-mode\">single</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkFlowBox-3",
+    "type": "GtkFlowBox",
+    "title": "GtkFlowBox",
+    "category": "Lists and models",
+    "toolkit": 3,
+    "description": "Native GtkFlowBox visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkFlowBox\" id=\"sample\"><property name=\"selection-mode\">single</property><property name=\"max-children-per-line\">3</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkFlowBox-4",
+    "type": "GtkFlowBox",
+    "title": "GtkFlowBox",
+    "category": "Lists and models",
+    "toolkit": 4,
+    "description": "Native GtkFlowBox visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkFlowBox\" id=\"sample\"><property name=\"selection-mode\">single</property><property name=\"max-children-per-line\">3</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkComboBoxText-3",
+    "type": "GtkComboBoxText",
+    "title": "GtkComboBoxText",
+    "category": "Lists and models",
+    "toolkit": 3,
+    "description": "Native GtkComboBoxText visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkComboBoxText\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkTreeView-3",
+    "type": "GtkTreeView",
+    "title": "GtkTreeView",
+    "category": "Lists and models",
+    "toolkit": 3,
+    "description": "Native GtkTreeView visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkTreeView\" id=\"sample\" /></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkIconView-3",
+    "type": "GtkIconView",
+    "title": "GtkIconView",
+    "category": "Lists and models",
+    "toolkit": 3,
+    "description": "Native GtkIconView visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkIconView\" id=\"sample\" /></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkDropDown-4",
+    "type": "GtkDropDown",
+    "title": "GtkDropDown",
+    "category": "Lists and models",
+    "toolkit": 4,
+    "description": "Native GtkDropDown visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkDropDown\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkListView-4",
+    "type": "GtkListView",
+    "title": "GtkListView",
+    "category": "Lists and models",
+    "toolkit": 4,
+    "description": "Native GtkListView visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkListView\" id=\"sample\" /></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkGridView-4",
+    "type": "GtkGridView",
+    "title": "GtkGridView",
+    "category": "Lists and models",
+    "toolkit": 4,
+    "description": "Native GtkGridView visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkGridView\" id=\"sample\" /></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkColumnView-4",
+    "type": "GtkColumnView",
+    "title": "GtkColumnView",
+    "category": "Lists and models",
+    "toolkit": 4,
+    "description": "Native GtkColumnView visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkColumnView\" id=\"sample\" /></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkScrolledWindow-3",
+    "type": "GtkScrolledWindow",
+    "title": "GtkScrolledWindow",
+    "category": "Containers",
+    "toolkit": 3,
+    "description": "Native GtkScrolledWindow visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkScrolledWindow\" id=\"sample\"><property name=\"min-content-height\">100</property><property name=\"min-content-width\">180</property><child><object class=\"GtkTextView\" id=\"sample_content\" /></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkScrolledWindow-4",
+    "type": "GtkScrolledWindow",
+    "title": "GtkScrolledWindow",
+    "category": "Containers",
+    "toolkit": 4,
+    "description": "Native GtkScrolledWindow visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkScrolledWindow\" id=\"sample\"><property name=\"min-content-height\">100</property><property name=\"min-content-width\">180</property><child><object class=\"GtkTextView\" id=\"sample_content\" /></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkPaned-3",
+    "type": "GtkPaned",
+    "title": "GtkPaned",
+    "category": "Containers",
+    "toolkit": 3,
+    "description": "Native GtkPaned visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkPaned\" id=\"sample\"><property name=\"orientation\">horizontal</property><property name=\"position\">140</property><child><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkPaned-4",
+    "type": "GtkPaned",
+    "title": "GtkPaned",
+    "category": "Containers",
+    "toolkit": 4,
+    "description": "Native GtkPaned visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkPaned\" id=\"sample\"><property name=\"orientation\">horizontal</property><property name=\"position\">140</property><child type=\"start\"><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child><child type=\"end\"><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkOverlay-3",
+    "type": "GtkOverlay",
+    "title": "GtkOverlay",
+    "category": "Containers",
+    "toolkit": 3,
+    "description": "Native GtkOverlay visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkOverlay\" id=\"sample\"><child><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkOverlay-4",
+    "type": "GtkOverlay",
+    "title": "GtkOverlay",
+    "category": "Containers",
+    "toolkit": 4,
+    "description": "Native GtkOverlay visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkOverlay\" id=\"sample\"><child><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkNotebook-3",
+    "type": "GtkNotebook",
+    "title": "GtkNotebook",
+    "category": "Navigation",
+    "toolkit": 3,
+    "description": "Native GtkNotebook visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkNotebook\" id=\"sample\"><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child><child type=\"tab\"><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child><child><object class=\"GtkLabel\"><property name=\"label\">More content</property></object></child><child type=\"tab\"><object class=\"GtkLabel\"><property name=\"label\">Second</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkNotebook-4",
+    "type": "GtkNotebook",
+    "title": "GtkNotebook",
+    "category": "Navigation",
+    "toolkit": 4,
+    "description": "Native GtkNotebook visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkNotebook\" id=\"sample\"><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child><child type=\"tab\"><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child><child><object class=\"GtkLabel\"><property name=\"label\">More content</property></object></child><child type=\"tab\"><object class=\"GtkLabel\"><property name=\"label\">Second</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkStack-3",
+    "type": "GtkStack",
+    "title": "GtkStack",
+    "category": "Navigation",
+    "toolkit": 3,
+    "description": "Native GtkStack visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkStack\" id=\"sample\"><child><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object><packing><property name=\"name\">page0</property><property name=\"title\">Page 1</property></packing></child><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object><packing><property name=\"name\">page1</property><property name=\"title\">Page 2</property></packing></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkStack-4",
+    "type": "GtkStack",
+    "title": "GtkStack",
+    "category": "Navigation",
+    "toolkit": 4,
+    "description": "Native GtkStack visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkStack\" id=\"sample\"><child><object class=\"GtkStackPage\"><property name=\"name\">page0</property><property name=\"title\">Page 1</property><property name=\"child\"><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></property></object></child><child><object class=\"GtkStackPage\"><property name=\"name\">page1</property><property name=\"title\">Page 2</property><property name=\"child\"><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkHeaderBar-3",
+    "type": "GtkHeaderBar",
+    "title": "GtkHeaderBar",
+    "category": "Windows and bars",
+    "toolkit": 3,
+    "description": "Native GtkHeaderBar visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkHeaderBar\" id=\"sample\"><property name=\"valign\">start</property><property name=\"title\">{{label}}</property><property name=\"show-close-button\">true</property><child><object class=\"GtkButton\"><property name=\"label\">Open</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkHeaderBar-4",
+    "type": "GtkHeaderBar",
+    "title": "GtkHeaderBar",
+    "category": "Windows and bars",
+    "toolkit": 4,
+    "description": "Native GtkHeaderBar visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkHeaderBar\" id=\"sample\"><property name=\"valign\">start</property><child><object class=\"GtkButton\"><property name=\"label\">Open</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkWindow-3",
+    "type": "GtkWindow",
+    "title": "GtkWindow",
+    "category": "Windows and bars",
+    "toolkit": 3,
+    "description": "Native GtkWindow visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkWindow\" id=\"sample\"><property name=\"title\">{{label}}</property><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkWindow-4",
+    "type": "GtkWindow",
+    "title": "GtkWindow",
+    "category": "Windows and bars",
+    "toolkit": 4,
+    "description": "Native GtkWindow visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkWindow\" id=\"sample\"><property name=\"title\">{{label}}</property><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkDialog-3",
+    "type": "GtkDialog",
+    "title": "GtkDialog",
+    "category": "Dialogs and menus",
+    "toolkit": 3,
+    "description": "Native GtkDialog visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "dialog",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkDialog\" id=\"sample\"><property name=\"title\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkDialog-4",
+    "type": "GtkDialog",
+    "title": "GtkDialog",
+    "category": "Dialogs and menus",
+    "toolkit": 4,
+    "description": "Native GtkDialog visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "dialog",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkDialog\" id=\"sample\"><property name=\"title\">{{label}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkPopover-3",
+    "type": "GtkPopover",
+    "title": "GtkPopover",
+    "category": "Dialogs and menus",
+    "toolkit": 3,
+    "description": "Native GtkPopover visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "popover",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkPopover\" id=\"sample\"><child><object class=\"GtkBox\"><property name=\"orientation\">vertical</property><property name=\"spacing\">8</property><child><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child><child><object class=\"GtkButton\"><property name=\"label\">{{detail}}</property></object></child></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkPopover-4",
+    "type": "GtkPopover",
+    "title": "GtkPopover",
+    "category": "Dialogs and menus",
+    "toolkit": 4,
+    "description": "Native GtkPopover visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "popover",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkPopover\" id=\"sample\"><child><object class=\"GtkBox\"><property name=\"orientation\">vertical</property><property name=\"spacing\">8</property><child><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child><child><object class=\"GtkButton\"><property name=\"label\">{{detail}}</property></object></child></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkMenuButton-3",
+    "type": "GtkMenuButton",
+    "title": "GtkMenuButton",
+    "category": "Dialogs and menus",
+    "toolkit": 3,
+    "description": "Native menu model with inert local actions. Open menu to inspect the enabled and disabled items.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "menu",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><menu id=\"gallery_menu\"><section><item><attribute name=\"label\">{{label}}</attribute><attribute name=\"action\">gallery.open</attribute></item><item><attribute name=\"label\">{{detail}}</attribute><attribute name=\"action\">gallery.save</attribute></item><item><attribute name=\"label\">Unavailable</attribute><attribute name=\"action\">gallery.unavailable</attribute></item></section></menu><object class=\"GtkMenuButton\" id=\"sample\"><property name=\"menu-model\">gallery_menu</property><property name=\"halign\">center</property><property name=\"valign\">center</property><property name=\"use-popover\">true</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkMenuButton-4",
+    "type": "GtkMenuButton",
+    "title": "GtkMenuButton",
+    "category": "Dialogs and menus",
+    "toolkit": 4,
+    "description": "Native menu model with inert local actions. Open menu to inspect the enabled and disabled items.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "menu",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><menu id=\"gallery_menu\"><section><item><attribute name=\"label\">{{label}}</attribute><attribute name=\"action\">gallery.open</attribute></item><item><attribute name=\"label\">{{detail}}</attribute><attribute name=\"action\">gallery.save</attribute></item><item><attribute name=\"label\">Unavailable</attribute><attribute name=\"action\">gallery.unavailable</attribute></item></section></menu><object class=\"GtkMenuButton\" id=\"sample\"><property name=\"menu-model\">gallery_menu</property><property name=\"halign\">center</property><property name=\"valign\">center</property><property name=\"label\">{{placeholder}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkCalendar-3",
+    "type": "GtkCalendar",
+    "title": "GtkCalendar",
+    "category": "Date and time",
+    "toolkit": 3,
+    "description": "Native GtkCalendar visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled",
+      "focused"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkCalendar\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkCalendar-4",
+    "type": "GtkCalendar",
+    "title": "GtkCalendar",
+    "category": "Date and time",
+    "toolkit": 4,
+    "description": "Native GtkCalendar visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled",
+      "focused"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkCalendar\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkColorButton-3",
+    "type": "GtkColorButton",
+    "title": "GtkColorButton",
+    "category": "Text and input",
+    "toolkit": 3,
+    "description": "Native GtkColorButton visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled",
+      "focused"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkColorButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkColorButton-4",
+    "type": "GtkColorButton",
+    "title": "GtkColorButton",
+    "category": "Text and input",
+    "toolkit": 4,
+    "description": "Native GtkColorButton visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled",
+      "focused"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkColorButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkFontButton-3",
+    "type": "GtkFontButton",
+    "title": "GtkFontButton",
+    "category": "Text and input",
+    "toolkit": 3,
+    "description": "Native GtkFontButton visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled",
+      "focused"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkFontButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "GtkFontButton-4",
+    "type": "GtkFontButton",
+    "title": "GtkFontButton",
+    "category": "Text and input",
+    "toolkit": 4,
+    "description": "Native GtkFontButton visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled",
+      "focused"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkFontButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwActionRow-4",
+    "type": "AdwActionRow",
+    "title": "AdwActionRow",
+    "category": "libadwaita",
+    "toolkit": 4,
+    "description": "Native AdwActionRow visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkListBox\" id=\"gallery_host\"><property name=\"margin-end\">16</property><property name=\"margin-start\">16</property><property name=\"selection-mode\">none</property><property name=\"valign\">center</property><style><class name=\"boxed-list\" /></style><child><object class=\"AdwActionRow\" id=\"sample\"><property name=\"title\">{{label}}</property><property name=\"subtitle\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwEntryRow-4",
+    "type": "AdwEntryRow",
+    "title": "AdwEntryRow",
+    "category": "libadwaita",
+    "toolkit": 4,
+    "description": "Native AdwEntryRow visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkListBox\" id=\"gallery_host\"><property name=\"margin-end\">16</property><property name=\"margin-start\">16</property><property name=\"selection-mode\">none</property><property name=\"valign\">center</property><style><class name=\"boxed-list\" /></style><child><object class=\"AdwEntryRow\" id=\"sample\"><property name=\"title\">{{label}}</property><property name=\"text\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwPasswordEntryRow-4",
+    "type": "AdwPasswordEntryRow",
+    "title": "AdwPasswordEntryRow",
+    "category": "libadwaita",
+    "toolkit": 4,
+    "description": "Native AdwPasswordEntryRow visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkListBox\" id=\"gallery_host\"><property name=\"margin-end\">16</property><property name=\"margin-start\">16</property><property name=\"selection-mode\">none</property><property name=\"valign\">center</property><style><class name=\"boxed-list\" /></style><child><object class=\"AdwPasswordEntryRow\" id=\"sample\"><property name=\"title\">{{label}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwSwitchRow-4",
+    "type": "AdwSwitchRow",
+    "title": "AdwSwitchRow",
+    "category": "libadwaita",
+    "toolkit": 4,
+    "description": "Native AdwSwitchRow visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "checked",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkListBox\" id=\"gallery_host\"><property name=\"margin-end\">16</property><property name=\"margin-start\">16</property><property name=\"selection-mode\">none</property><property name=\"valign\">center</property><style><class name=\"boxed-list\" /></style><child><object class=\"AdwSwitchRow\" id=\"sample\"><property name=\"title\">{{label}}</property><property name=\"subtitle\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwComboRow-4",
+    "type": "AdwComboRow",
+    "title": "AdwComboRow",
+    "category": "libadwaita",
+    "toolkit": 4,
+    "description": "Native AdwComboRow visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkListBox\" id=\"gallery_host\"><property name=\"margin-end\">16</property><property name=\"margin-start\">16</property><property name=\"selection-mode\">none</property><property name=\"valign\">center</property><style><class name=\"boxed-list\" /></style><child><object class=\"AdwComboRow\" id=\"sample\"><property name=\"title\">{{label}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwExpanderRow-4",
+    "type": "AdwExpanderRow",
+    "title": "AdwExpanderRow",
+    "category": "libadwaita",
+    "toolkit": 4,
+    "description": "Native AdwExpanderRow visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkListBox\" id=\"gallery_host\"><property name=\"margin-end\">16</property><property name=\"margin-start\">16</property><property name=\"selection-mode\">none</property><property name=\"valign\">center</property><style><class name=\"boxed-list\" /></style><child><object class=\"AdwExpanderRow\" id=\"sample\"><property name=\"title\">{{label}}</property><property name=\"subtitle\">{{detail}}</property><property name=\"expanded\">true</property><child><object class=\"AdwActionRow\"><property name=\"title\">Nested row</property></object></child></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwPreferencesGroup-4",
+    "type": "AdwPreferencesGroup",
+    "title": "AdwPreferencesGroup",
+    "category": "libadwaita",
+    "toolkit": 4,
+    "description": "Native AdwPreferencesGroup visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"AdwPreferencesGroup\" id=\"sample\"><property name=\"title\">{{label}}</property><property name=\"description\">{{detail}}</property><child><object class=\"AdwActionRow\"><property name=\"title\">First setting</property></object></child><child><object class=\"AdwSwitchRow\"><property name=\"title\">Second setting</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwStatusPage-4",
+    "type": "AdwStatusPage",
+    "title": "AdwStatusPage",
+    "category": "libadwaita",
+    "toolkit": 4,
+    "description": "Native AdwStatusPage visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"AdwStatusPage\" id=\"sample\"><property name=\"title\">{{label}}</property><property name=\"description\">{{detail}}</property><property name=\"icon-name\">folder-symbolic</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwBanner-4",
+    "type": "AdwBanner",
+    "title": "AdwBanner",
+    "category": "libadwaita",
+    "toolkit": 4,
+    "description": "Native AdwBanner visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"AdwBanner\" id=\"sample\"><property name=\"title\">{{label}}</property><property name=\"button-label\">{{detail}}</property><property name=\"revealed\">true</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwAlertDialog-4",
+    "type": "AdwAlertDialog",
+    "title": "AdwAlertDialog",
+    "category": "Dialogs and menus",
+    "toolkit": 4,
+    "description": "Native AdwAlertDialog visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "dialog",
+    "usesItems": true,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"AdwAlertDialog\" id=\"sample\"><property name=\"heading\">{{label}}</property><property name=\"body\">{{detail}}</property></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwHeaderBar-4",
+    "type": "AdwHeaderBar",
+    "title": "AdwHeaderBar",
+    "category": "Windows and bars",
+    "toolkit": 4,
+    "description": "Native AdwHeaderBar visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "backdrop"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"AdwHeaderBar\" id=\"sample\"><property name=\"valign\">start</property><child><object class=\"GtkButton\"><property name=\"label\">Open</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwClamp-4",
+    "type": "AdwClamp",
+    "title": "AdwClamp",
+    "category": "libadwaita",
+    "toolkit": 4,
+    "description": "Native AdwClamp visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"AdwClamp\" id=\"sample\"><property name=\"maximum-size\">320</property><child><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "AdwCarousel-4",
+    "type": "AdwCarousel",
+    "title": "AdwCarousel",
+    "category": "Navigation",
+    "toolkit": 4,
+    "description": "Native AdwCarousel visual fixture.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"AdwCarousel\" id=\"sample\"><child><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child><child><object class=\"GtkLabel\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "ImageKitView-4",
+    "type": "ImageKitView",
+    "title": "ImageKitView",
+    "category": "Majoris",
+    "toolkit": 4,
+    "description": "Requires installed and explicitly registered trusted native Majoris library.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"ImageKitView\" id=\"sample\" /></interface>",
+    "curated": true
+  },
+  {
+    "id": "MediaKitView-4",
+    "type": "MediaKitView",
+    "title": "MediaKitView",
+    "category": "Majoris",
+    "toolkit": 4,
+    "description": "Requires installed and explicitly registered trusted native Majoris library.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"MediaKitView\" id=\"sample\" /></interface>",
+    "curated": true
+  },
+  {
+    "id": "MediaKitControls-4",
+    "type": "MediaKitControls",
+    "title": "MediaKitControls",
+    "category": "Majoris",
+    "toolkit": 4,
+    "description": "Requires installed and explicitly registered trusted native Majoris library.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"MediaKitControls\" id=\"sample\" /></interface>",
+    "curated": true
+  },
+  {
+    "id": "MajorisUiToolbar-4",
+    "type": "MajorisUiToolbar",
+    "title": "MajorisUiToolbar",
+    "category": "Majoris",
+    "toolkit": 4,
+    "description": "Requires installed and explicitly registered trusted native Majoris library.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"MajorisUiToolbar\" id=\"sample\" /></interface>",
+    "curated": true
+  },
+  {
+    "id": "MajorisUiToolbarGroup-4",
+    "type": "MajorisUiToolbarGroup",
+    "title": "MajorisUiToolbarGroup",
+    "category": "Majoris",
+    "toolkit": 4,
+    "description": "Requires installed and explicitly registered trusted native Majoris library.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"MajorisUiToolbarGroup\" id=\"sample\" /></interface>",
+    "curated": true
+  },
+  {
+    "id": "icon-only-button-3",
+    "type": "GtkButton",
+    "title": "Icon-only button",
+    "category": "Buttons",
+    "toolkit": 3,
+    "description": "Native contextual button sample for visual styling.",
+    "variants": [
+      "Default",
+      "flat",
+      "suggested-action",
+      "destructive-action"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "active",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><child><object class=\"GtkImage\"><property name=\"icon-name\">document-save-symbolic</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "icon-and-text-button-3",
+    "type": "GtkButton",
+    "title": "Icon and text button",
+    "category": "Buttons",
+    "toolkit": 3,
+    "description": "Native contextual button sample for visual styling.",
+    "variants": [
+      "Default",
+      "flat",
+      "suggested-action",
+      "destructive-action"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "active",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><child><object class=\"GtkBox\"><property name=\"spacing\">8</property><child><object class=\"GtkImage\"><property name=\"icon-name\">document-save-symbolic</property></object></child><child><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "linked-button-group-3",
+    "type": "GtkBox",
+    "title": "Linked button group",
+    "category": "Buttons",
+    "toolkit": 3,
+    "description": "Native contextual button sample for visual styling.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk+\" version=\"3.24\" /><object class=\"GtkBox\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"orientation\">horizontal</property><style><class name=\"linked\" /></style><child><object class=\"GtkToggleButton\"><property name=\"label\">{{label}}</property><property name=\"active\">true</property></object></child><child><object class=\"GtkToggleButton\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "icon-only-button-4",
+    "type": "GtkButton",
+    "title": "Icon-only button",
+    "category": "Buttons",
+    "toolkit": 4,
+    "description": "Native contextual button sample for visual styling.",
+    "variants": [
+      "Default",
+      "flat",
+      "suggested-action",
+      "destructive-action"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "active",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><child><object class=\"GtkImage\"><property name=\"icon-name\">document-save-symbolic</property></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "icon-and-text-button-4",
+    "type": "GtkButton",
+    "title": "Icon and text button",
+    "category": "Buttons",
+    "toolkit": 4,
+    "description": "Native contextual button sample for visual styling.",
+    "variants": [
+      "Default",
+      "flat",
+      "suggested-action",
+      "destructive-action"
+    ],
+    "states": [
+      "normal",
+      "hover",
+      "active",
+      "focused",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkButton\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><child><object class=\"GtkBox\"><property name=\"spacing\">8</property><child><object class=\"GtkImage\"><property name=\"icon-name\">document-save-symbolic</property></object></child><child><object class=\"GtkLabel\"><property name=\"label\">{{label}}</property></object></child></object></child></object></interface>",
+    "curated": true
+  },
+  {
+    "id": "linked-button-group-4",
+    "type": "GtkBox",
+    "title": "Linked button group",
+    "category": "Buttons",
+    "toolkit": 4,
+    "description": "Native contextual button sample for visual styling.",
+    "variants": [
+      "Default"
+    ],
+    "states": [
+      "normal",
+      "disabled"
+    ],
+    "scene": "",
+    "usesItems": false,
+    "xml": "<interface><requires lib=\"gtk\" version=\"4.0\" /><object class=\"GtkBox\" id=\"sample\"><property name=\"valign\">center</property><property name=\"halign\">center</property><property name=\"orientation\">horizontal</property><style><class name=\"linked\" /></style><child><object class=\"GtkToggleButton\"><property name=\"label\">{{label}}</property><property name=\"active\">true</property></object></child><child><object class=\"GtkToggleButton\"><property name=\"label\">{{detail}}</property></object></child></object></interface>",
+    "curated": true
+  }
+]

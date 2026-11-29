@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkWindow" id="window">
+    <property name="title">Resource sample</property>
+    <property name="child">
+      <object class="GtkBox" id="box">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <child>
+          <object class="GtkImage" id="resource_icon">
+            <property name="resource">/com/majoris/designer/sample/icons/designer-sample-symbolic.svg</property>
+            <property name="pixel-size">64</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkImage" id="theme_icon">
+            <property name="icon-name">designer-sample-symbolic</property>
+            <property name="pixel-size">32</property>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+</interface>

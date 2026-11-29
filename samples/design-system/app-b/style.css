@@ -1,0 +1,13 @@
+@define-color majoris_primary #6366F1;
+button {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    padding: 8px 16px;
+    border-radius: 8px;
+    transition-duration: 128ms;
+}
+headerbar {
+    min-height: 40px;
+}
+.context-menu button {
+    padding: 8px;
+}

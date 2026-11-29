@@ -1,12 +1,49 @@
-# Verification checklist — 0.16.0
+# Verification checklist — 0.29.0
 
 ## Verified in source packaging environment
 
 See `STATIC-CHECKS.txt` for the actual checks. Independent tests and native GTK3 ABI fixtures passed as listed there. The packaging environment lacks .NET 11, PyGObject, GTK4 and the Majoris native libraries; the C# build, Windows UI, PyGObject protocol and actual Majoris native rendering are not qualified. An attempted ImageKit qualification produced explicit startup failures because PyGObject is absent. No Windows, GNOME Shell or provisioned VM session was available.
 
+## 0.29.0 lifetime acceptance
+
+- Run all 200 registered C# cases (seven new lifetime cases), including concurrent disposal, failed cleanup propagation, history eviction/oversized edits, generation publication, diagnostics and toolkit Strategy equivalence.
+- Start native GTK preview; close during rendering, reconnect repeatedly, close with queued input, and switch projects after a render. Confirm the UI waits for its owned worker, no stale frame applies and private WSL/Xvfb/D-Bus processes terminate. Auxiliary operations and VM transactions must complete before closing or switching.
+- Compile resources repeatedly, force a failed compilation, and compile while a gallery or comparison owns an earlier snapshot. Confirm previous successful bundles remain usable, retired directories disappear after consumers release them, and no source files or unrelated directories are removed.
+- Start/stop/restart nested Shell repeatedly. Confirm the previous supervisor has completed before a new one starts, and closing awaits pending stops. Confirm native helper processes and temporary transport files disappear. Test forced-termination and locked-file failure diagnostics without claiming cleanup success.
+- Make more than 1,000 edits and exercise a large replacement; verify retained undo/redo, eviction notice, unchanged saved-state and disk conflict behavior. Flood Output and Problems; verify the limits and full report export separately.
+- Four new Python checks passed: two protocol closure cases using doubles and two real Linux private D-Bus/child process shutdown cases. See STATIC-CHECKS.txt. .NET 11 compilation, C# tests and Windows/WSL/GNOME Shell qualification were not run in the packaging environment.
+
+## 0.28.0 desktop layout acceptance
+
+- Nine new JavaScript tests exercise the versioned contract, temporary revisions, rollback, production startup and reference fixture using API doubles. One additional Python test covers scoped transport cleanup. All previously runnable suites passed; see STATIC-CHECKS.txt for totals. Four C# tests added (193 registered), not executed here.
+- Use the cooperating fixture and all five category tabs, preview without saving, restore, save explicitly, restart and verify source values are loaded. Check external edits and invalid values. Verify no host desktop changes. Confirm native St allocations in GNOME Shell 48.
+- Integrate the production extension with the runtime and its existing visual layout code as documented in DESKTOP-LAYOUT.md. Production source was unavailable and was not modified; native runtime qualification and Windows compilation remain outstanding.
+
+## 0.27.0 document and configuration acceptance
+
+- Run all 189 registered C# regression cases (eight new), then the Windows workspace smoke test. The new cases exercise lexical scalar/structural preservation, reference renaming and rejection, typed references, anchor geometry and profile isolation/round trips.
+- Open the identity sample, review and rename the adjustment, number and label. Verify translated text, comments, quotes and reference updates; undo each rename. Reject duplicate IDs and stale/external file changes. Inspect external consumer warnings and confirm no code changes occur.
+- In GTK4 render the existing constraint sample. Drag edges and centers, preserve gaps or align, replace a single existing equality, reject mixed axes and stale frames, and verify undo and native layout after rendering at both display scales.
+- Save distinct preview profiles, export/import them into a trusted repository with matching paths, reject traversal and missing assets, and confirm native trust is not imported. Load native controls and Shell extensions in one project, switch to another, return and explicitly authorize or decline; verify no cross-project registration leakage. Check project restart and persistence.
+- Native GTK3 representative rename fixture passed (object reference, binding, mnemonic and size-group semantics). No .NET or GTK4 execution was performed in the packaging environment.
+
+## 0.26.0 theme package acceptance
+
+- Nine new independent/native GTK3 tests passed; real sassc compiler test skipped because it is unavailable. GTK3 C ABI confirms private native theme selection, restoration on fresh widgets, and imported unsaved source color and provenance. Six C# tests added; total 181 registered, not executed here.
+- Open `samples/theme-project` using File > Open repository. Configure the theme package, select its GTK3/GTK4 bases, open demo.ui, edit shared/colors.css without saving and verify both toolkits/variants. Use the package validation and compare GTK3/GTK4 commands. Open the Shell entry in an actual private GNOME Shell session; verify imported edits and undo. GDM remains explicit VM staging.
+- Change the GTK4 preview.scss row to Overlay; modify _tokens.scss and verify native preview with sassc installed. Save neither file during the check. Confirm parser errors and missing/cyclic imports are reported. Verify the source files and host GTK settings are untouched. Test project switching and profile persistence. Use a complete actual Majoris theme for final qualification; the sample is deliberately minimal.
+- Compile and run Windows tests, full PyGObject renderer suite and GTK4/libadwaita qualification before release. See THEME-PROJECT.md for known limitations.
+
+## 0.25.0 performance acceptance
+
+- The packaging environment passed 136 automated tests with three native GResource tests skipped. This includes three deterministic renderer metadata work-count tests using API doubles, and the existing native GTK3 ABI fixtures. See `STATIC-CHECKS.txt`.
+- Eight new core regression cases cover compact history, byte-exact external changes, mutable XML index invalidation, CSS caches and import refresh, resource matching, cancellation and renderer disposal. All 175 registered C# cases remain unexecuted here because .NET 11 is absent.
+- Run the opt-in workload harness after the Release build: `dotnet run --project tests/GnomeDesigner.Tests -c Release --no-build -- --performance`. Record elapsed time and allocations on Windows. It is not a CI timing gate. See `PERFORMANCE.md` for scope and caveats.
+- Stress live source editing, renderer switching/closing, undo/redo, large resource repositories, repeated hover/focus and identical-frame redraws in native GTK3/GTK4. Confirm no stale frame applies and no input ordering or source fidelity regressions occur.
+
 ## Windows and WSL acceptance
 
-1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 116 registered core tests pass and the solution builds without errors.
+1. Run `powershell -ExecutionPolicy Bypass -File tools/build.ps1`. Confirm all 200 registered core tests pass and the solution builds without errors.
 2. In Debian 13 WSL run `bash tools/install-renderers.sh` and `/usr/bin/python3 tests/test_renderer.py`. Confirm GTK3 and GTK4 capture, widget parent metadata, adapter substitution, disabled state, input, CSS ancestry, computed box metrics and native CSS tree dump.
 3. Launch the app; open the sample gallery; connect GTK4. Follow the 0.8.0 docking acceptance below; verify persisted split proportions and floating bounds. Toggle split view.
 4. Open an actual Majoris XML UI. Ctrl-click siblings, change a common margin, undo, wrap consecutive GtkBox children, drag a toolbox widget between siblings, and inspect the saved XML for preserved signals and resources. Test GtkPaned and GtkCenterBox in GTK4 and GtkPaned in GTK3.
@@ -137,3 +174,75 @@ Record Windows build output, native test results, target toolkit versions and ob
 - Load `samples/focus-indicator.ui` and `samples/focus-indicator.css`; measure focus twice. Compare actual before/after images and verify the perimeter evidence. Run `samples/focus-quality-suite.json` with explicit baseline update, then deliberately weaken the ring and confirm a quality failure protects the reviewed baseline. Inspect animation and geometry-change caveats.
 - Use the rendered pixel contrast sampler with black/white and known colors; verify 21:1 for black/white, letterbox rejection, fit and physical 1:1 scrolling, and no ratio for nonopaque samples.
 - Install optional Sway and grim. Run the fractional qualification suite as an ordinary WSL user against the saved GTK4 sample; verify 640×480 logical captures at 800×600, 960×720 and 1120×840 physical sizes and actual native scale evidence. If a protocol/backend is unsupported it must report unavailable or fail, never claim a native scale from a resampled X11 image. The Wayland backend was not available in the packaging environment.
+
+## Additional 0.17.0 acceptance
+
+- Open `samples/project-resources` as a repository and verify the literal Meson source directories, manifest alias paths, source UI and references.
+- Enable automatic bundle compilation, native font and icon loading; select `MajorisSample` as the icon theme and open `data/window.ui`. Verify both icons render and the resource picker and native icon picker edit the selected scalar property.
+- Edit manifest entries, undo/redo, save and verify automatic generation replacement. Break a dependency and confirm the previous valid bundle remains active.
+- Close and reopen the repository, check saved profile and tab order; recover a draft after terminating the process without saving. Change the source externally and confirm the recovered conflicting draft opens as a separate unsaved file.
+- Run `python3 tests/test_project_resources.py` in WSL; confirm the native GLib bundle round-trip is not skipped. Run the .NET 11 core harness and the WinForms smoke test before claiming full runtime qualification.
+
+
+## Additional 0.18.0 acceptance
+
+- Run `/usr/bin/python3 tests/test_design_templates.py` and `xvfb-run -a /usr/bin/python3 tests/test_gtk3_design_templates.py`. The nine independent cases cover nesting, repeated IDs, companion object references, native precedence, conflicts/cycles, direct and lookup bindings, unsafe values and XML guards. The real GTK3 C-ABI fixture confirms independent adjustments and bound label text after expansion.
+- Build with .NET 11 and run all 127 registered C# cases; the five new cases cover sample data, discovery using unsaved source, breakpoint and constraint transactions, and stale-source protection.
+- Open `samples/template-project` as a repository. Open `window.ui` under GTK4; use View > Inspect template definitions. Confirm both instances and their nested badges render without application code, and that selecting the first/second source instance does not select the wrong object. Toggle expansion off; verify a diagnostic, then restore. Edit a template draft and confirm both instances update without saving. Open `status-card.ui` directly to edit the original internal widgets.
+- Use View > Design-time sample values on `status-card.ui`, add `entry.text`, enable binding simulation, and verify `summary` reflects the sample. Delete the override and disable simulation; verify the original XML is unchanged. Restart and confirm repository-specific samples restore. Test unsupported custom expressions with explicit target overrides.
+- Select `popover` in the outline of `window.ui`; use Show selected popup / dialog, clear, and test Interact. Select standalone `dialog` and verify the host/close lifecycle. Separate popup bounds may be absent or clipped, so visually inspect the full capture.
+- Open `responsive.ui`, select the window and use Layout > Responsive preview size. Compare 400-ish and 800 logical pixels; confirm the label/orientation changes and `current-breakpoint` observed property where exposed. Edit the condition and setter, confirm the source changes and undo restores it. Run `tests/test_renderer.py` for native GTK3 and GTK4 template/binding/popup cases and the GTK4 breakpoint case.
+- Open `constraints.ui` as a source editor fixture, select the manager, add/edit/remove equations and verify existing guides/other entries survive. A compatible widget host is necessary for native constraint layout; test against the real target's compatible container and record GTK diagnostics. The example GtkBox host is not runtime-qualified. Do not infer solver correctness from the editor tests.
+- Confirm `.ui` sources are only saved on explicit Save. Test stale revisions, unresolved template classes, duplicate definitions, recursive expansion, unsupported object properties and native registry precedence. Confirm native worker restarts after errors where required.
+
+
+## Additional 0.19.0 acceptance
+
+- Build with .NET 11 and run all 139 registered core cases, including 12 new cases for scalar/flag types, catalogs, structured value parsing, keyframe transactions and stale offsets. Run the Windows smoke test with `tools/build.ps1 -WorkspaceSmoke`. Native GTK3 parser fixtures pass separately; they do not execute C#.
+- Connect GTK3 and GTK4; select writable Boolean, integer, floating, enum, deprecated and flag properties; verify actual property types, checkbox, spinner limits, exact 64-bit value validation, cancellation and undo. Verify complex/bound values stay read-only. Test GTK icon browser and a project resource through the property ellipsis, including unavailable WSL and resource errors.
+- Open the sample UI/CSS. Edit a gradient, move stops, add a stop, use an alpha color, cancel a symbolic-color replacement, edit radial shape, insert/reorder shadow layers, change padding, border styles, radii and font. Verify native sample warnings, apply one change, undo/redo and reopen the source. Confirm opening and accepting unchanged existing values does not reformat them. Check longhand delay/play state and conservative shorthand restrictions. Test source-only variable and function cases and duplicate declarations.
+- Open the keyframe workspace, select an existing block, add a frame at 25%, edit opacity, remove the frame, use local undo/redo and cancel. Repeat and apply; one global undo should restore the original stylesheet. Render 0%, 50%, 100% in GTK3/GTK4 and compare actual screenshots with expected keyframe values. Inspect native parsing errors; paused sample accuracy and WinForms interaction are still unqualified.
+- Use St/Shell and GDM/VM style editors with a compatible visual field, then apply through their existing native preview workflows. Confirm catalog switching and that GtkButton samples are not shown as evidence for St. For SCSS use the existing separate compilation path.
+
+## Additional 0.20.0 acceptance
+
+- Build and run all 149 registered core cases (10 new design-audit cases). Run the Windows workspace smoke test. The new cases cover policy defaults and persistence, severity and exceptions, chrome source constraints, context menu and dock rules, literal source preservation, variant isolation, native GTK and Shell evidence, repository discovery, batch staging, stale/invalid sources.
+- Open `samples/design-system`. Audit repository and inspect intentionally inconsistent primary tokens, font, spacing, radius, duration, headerbar request, window control layout, icon attribute and dock dimensions. Check that no automatic fixes are offered for geometry, controls or icon removal. Review different context-menu padding and button values between app-a and app-b. Assign separate variants and verify comparison isolation.
+- Configure severity and a reasoned exception, cancel changes and verify original settings remain; apply and verify the policy survives restart and switching repositories. Test invalid scales, malformed color and invalid exception fields. Check that workspace defaults remain separate from a project override.
+- Select fixes in multiple files, review before/after, change a file externally, and verify the entire selected batch is blocked before source edits. Rescan and stage; verify each source is dirty, on-disk bytes unchanged, individual undo works, saved files retain comments and bindings, and external save conflicts are refused. Test malformed XML, Sass, expressions and linked/build-output exclusions. Verify JSON report and navigation to reviewed locations.
+- Open app-a/window.ui in GTK3 and load app-a/style.css. Render at standard text scale; inspect native design compliance and verify logical headerbar evidence. Increase text scale and verify chrome geometry findings are skipped. Verify the selected native preview remains current. Use the integrated Shell preview with trusted Majoris dock extensions to check visible named dock actors; confirm no claim about unmapped actors or texture dimensions.
+- Run `xvfb-run -a /usr/bin/python3 tests/test_gtk3_design_policy.py`. The two fixture tests passed in the packaging environment (real GtkBuilder and allocation evidence, representative corrected CSS parser acceptance); neither compiles nor executes the .NET rule engine. No target Windows, GTK4/PyGObject or GNOME Shell runtime verification is claimed.
+
+## Additional 0.21.0 acceptance
+
+- Build and run all 154 core tests on Windows. Run `python3 tests/test_gallery_samples.py`, `xvfb-run -a /usr/bin/python3 tests/test_gtk3_gallery.py`, and `python3 tests/test_gallery_renderer.py` on Debian with both native toolkits. The last command is a target-runtime test and was not run during packaging.
+- Open View > Control gallery with an existing GTK CSS source, including an unsaved edit. Search for `button flat`, filter categories, switch toolkit, and verify available curated/bare entries and actual native CSS classes. Check that unsupported or unavailable types are not silently substituted. Render a button and its states, compare CSS classes, and add a custom project class.
+- Set long text, German, Arabic RTL, Japanese and empty presets. Edit model items and numeric values. Remember sample data, reopen the repository, and check persistence and absence of source changes. Render with light/dark, 1x/2x, high contrast, text DPI and narrow viewports.
+- Preview the native dialog, popover and menu model, including disabled menu items; inspect any capture clipping. Enable Interact and exercise native controls; render again after closing a dialog. Check source export, PNG export, diagnostics, cancellation during render, repeated toolkit changes and closing the gallery. Verify the primary designer preview remains unchanged.
+- Load trusted Majoris profiles and verify their gallery entries only appear when native registration succeeds. Run the existing native qualification suite separately.
+
+
+## Additional 0.22.0 acceptance
+
+- Build .NET 11 and run all 158 core tests (4 new Shell adapter cases). Run `python3 tests/test_shell_session.py` and `node --test tests/test_shell_adapters.mjs`. The six Node cases execute fixed protocol logic and the GJS controller with API doubles; they do not execute GJS or Mutter.
+- Follow [Shell adapters](SHELL-ADAPTERS.md) with the native sample extension and then the real Majoris development extension. Check selector mapping, hidden or ambiguous actors, source editing, atomic undo, local profile persistence, layout reset, launcher and notification scenes, and actual native visual changes.
+- Verify keyboard text and navigation in a native search entry, focus loss, freeze, and nested-session stop. Check that normal Windows editing is unaffected when Interact is off. Compare base replacement and overlay mode with a complete real theme, invalid CSS, extension sheets and Shell-owned reloads. Confirm stop restores the disposable session or terminates it, with host configuration unchanged.
+- Actual .NET 11, WinForms, GNOME Shell 48 and PyGObject runtime qualification is still outstanding.
+
+
+## Additional 0.23.0 acceptance
+
+- [ ] Follow [VM-APPEARANCE.md](VM-APPEARANCE.md): install updated helper and optional inspector only in a disposable guest; explicitly enable desired capabilities.
+- [ ] Inspect GDM, user and unlock-dialog actors, verify dimensions, frozen selection, manual tree navigation and undoable CSS editing. Verify stale metadata and unmatched geometry are refused.
+- [ ] Confirm actual absolute tablet clicks, wheel and navigation keys; use hypervisor console for credentials.
+- [ ] Verify non-mutating CSS preflight, approved image member addition/replacement, unrelated-resource preservation, omission on subsequent revisions and byte-identical restoration. Test invalid asset paths, external edits and rollback.
+- [ ] Create a clean managed internal snapshot; reject active transactions, revert with explicit confirmation, validate guest identity and delete a leaf. Confirm unsupported storage, children and foreign snapshots cannot be mutated.
+- [ ] Run the 161 registered C# core cases and Windows smoke tests. New Python protocol and transaction cases were exercised with mocks/compiler doubles; native VM, GNOME Shell 48, GLib resource tools and .NET 11 execution remain unverified.
+
+## Additional 0.24.0 acceptance
+
+- Run `python3 tools/check_architecture.py` and `python3 tests/test_renderer_protocol.py`. The architecture guard is structural; the eight new Python tests use doubles and validate command routing, timing callbacks, error/EOF handling, catalog registration and native-style service interfaces, not real native rendering.
+- Build and execute all 167 registered core C# cases and the Windows workspace smoke tests. The six new core cases exercise the JSON-line session with in-memory streams, WSL argument creation, cancellation/disposal/recovery, document memento semantics and atomic replacements.
+- Connect to both GTK3 and GTK4, load the gallery, render a document, inspect internal CSS nodes and provenance, forward input, perform focus probes and inspect AT-SPI. Check that a native error permits a subsequent request and a failed/canceled connection is replaced without reusing a stale response. Reconnect, change toolkit, close the workspace and verify worker cleanup.
+- Open, edit, undo/redo and save encoded source documents. Verify no-op saves, external edits, reload, per-project preferences, workspace restoration and crash recovery. Confirm generated file and directory paths remain unchanged, including WSL paths with spaces.
+- No successful .NET 11 compile or full PyGObject/GNOME Shell/VM qualification is claimed for this packaging run. Existing independent native fixtures were rerun; they do not validate the extracted GI services end to end.

@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "groups": {
+    "home": "Home menu",
+    "dock": "Dock",
+    "topBar": "Top bar",
+    "notifications": "Notifications",
+    "contextMenu": "Context menus"
+  },
+  "fields": [
+    {
+      "group": "home",
+      "key": "width",
+      "label": "Menu width",
+      "default": 400,
+      "min": 240,
+      "max": 1600
+    },
+    {
+      "group": "home",
+      "key": "height",
+      "label": "Menu height",
+      "default": 384,
+      "min": 160,
+      "max": 1200
+    },
+    {
+      "group": "home",
+      "key": "searchHeight",
+      "label": "Search height",
+      "default": 32,
+      "min": 24,
+      "max": 128
+    },
+    {
+      "group": "home",
+      "key": "columns",
+      "label": "Application columns",
+      "default": 4,
+      "min": 1,
+      "max": 12
+    },
+    {
+      "group": "home",
+      "key": "gridGap",
+      "label": "Application grid gap",
+      "default": 8,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "group": "home",
+      "key": "padding",
+      "label": "Menu padding",
+      "default": 16,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "group": "home",
+      "key": "sectionGap",
+      "label": "Section gap",
+      "default": 16,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "group": "dock",
+      "key": "edge",
+      "label": "Screen edge",
+      "default": "bottom",
+      "choices": [
+        "bottom",
+        "top",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "group": "dock",
+      "key": "alignment",
+      "label": "Edge alignment",
+      "default": "start",
+      "choices": [
+        "start",
+        "center",
+        "end"
+      ]
+    },
+    {
+      "group": "dock",
+      "key": "iconSize",
+      "label": "Icon size",
+      "default": 48,
+      "min": 16,
+      "max": 128
+    },
+    {
+      "group": "dock",
+      "key": "gap",
+      "label": "Icon gap",
+      "default": 8,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "group": "dock",
+      "key": "padding",
+      "label": "Dock padding",
+      "default": 8,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "group": "dock",
+      "key": "margin",
+      "label": "Screen margin",
+      "default": 8,
+      "min": 0,
+      "max": 128
+    },
+    {
+      "group": "dock",
+      "key": "indicatorSize",
+      "label": "Running indicator size",
+      "default": 4,
+      "min": 2,
+      "max": 16
+    },
+    {
+      "group": "topBar",
+      "key": "height",
+      "label": "Bar height",
+      "default": 30,
+      "min": 20,
+      "max": 96
+    },
+    {
+      "group": "topBar",
+      "key": "gap",
+      "label": "Item gap",
+      "default": 8,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "group": "topBar",
+      "key": "padding",
+      "label": "Horizontal padding",
+      "default": 8,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "group": "topBar",
+      "key": "alignment",
+      "label": "Item alignment",
+      "default": "center",
+      "choices": [
+        "start",
+        "center",
+        "end"
+      ]
+    },
+    {
+      "group": "notifications",
+      "key": "anchor",
+      "label": "Screen anchor",
+      "default": "top-right",
+      "choices": [
+        "top-right",
+        "top-center",
+        "top-left",
+        "bottom-right",
+        "bottom-center",
+        "bottom-left"
+      ]
+    },
+    {
+      "group": "notifications",
+      "key": "width",
+      "label": "Banner width",
+      "default": 360,
+      "min": 200,
+      "max": 800
+    },
+    {
+      "group": "notifications",
+      "key": "margin",
+      "label": "Screen margin",
+      "default": 16,
+      "min": 0,
+      "max": 128
+    },
+    {
+      "group": "notifications",
+      "key": "gap",
+      "label": "Stack gap",
+      "default": 8,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "group": "contextMenu",
+      "key": "rowHeight",
+      "label": "Minimum row height",
+      "default": 32,
+      "min": 16,
+      "max": 96
+    },
+    {
+      "group": "contextMenu",
+      "key": "gap",
+      "label": "Row gap",
+      "default": 4,
+      "min": 0,
+      "max": 32
+    },
+    {
+      "group": "contextMenu",
+      "key": "padding",
+      "label": "Menu padding",
+      "default": 8,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "group": "contextMenu",
+      "key": "separatorGap",
+      "label": "Separator spacing",
+      "default": 8,
+      "min": 0,
+      "max": 32
+    }
+  ]
+}

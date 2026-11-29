@@ -11,6 +11,9 @@ import sys
 import time
 from urllib.parse import urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from theme_project import ThemeStager
+
 # Match comments and strings first, so URLs inside them are not rewritten.
 _CSS_REFERENCES = re.compile(
     r'''/\*[\s\S]*?\*/|@import\s+(?P<iq>["'])(?P<import>[^"'\n]+)(?P=iq)|'''
@@ -58,7 +61,7 @@ def install_extensions(paths, destination):
         metadata = read_json(source / 'metadata.json')
         uuid = metadata.get('uuid', '')
         versions = metadata.get('shell-version', [])
-        if not isinstance(uuid, str) or not re.fullmatch(r'[A-Za-z0-9._+-]+@[A-Za-z0-9._+-]+', uuid) or uuid in enabled:
+        if not isinstance(uuid, str) or len(uuid) > 180 or not re.fullmatch(r'[A-Za-z0-9._+-]+@[A-Za-z0-9._+-]+', uuid) or uuid in enabled:
             raise ValueError(f'Invalid or duplicate extension UUID: {uuid}')
         if not isinstance(versions, list) or '48' not in versions:
             raise ValueError(f'Extension {uuid} does not declare GNOME Shell 48 compatibility.')
@@ -89,7 +92,7 @@ def run(source, session):
         raise RuntimeError(f'GNOME Shell 48 required; detected {version}.')
     extension = base / 'data/gnome-shell/extensions/preview@gnome-designer.local'
     extension.mkdir(parents=True)
-    for name in ('extension.js', 'metadata.json'):
+    for name in ('extension.js', 'metadata.json', 'adapter-protocol.mjs'):
         shutil.copyfile(Path(__file__).parent / name, extension / name)
     (extension / 'preview.css').write_text('', encoding='utf-8')
     env['GNOME_DESIGNER_SESSION'] = str(session)
@@ -121,13 +124,21 @@ def run(source, session):
                 request = read_json(session / 'style.json')
                 number = request['revision']
                 text = request['text']
+                mode = request.get('mode', 'overlay')
+                if mode not in ('overlay', 'base'):
+                    raise ValueError('Invalid stylesheet mode.')
                 if type(number) is not int or not 0 <= number <= 2**31-1 or not isinstance(text, str) or len(text) > 4_000_000:
                     raise ValueError('Invalid stylesheet request.')
                 if number > revision:
                     # Unique URI per revision prevents the St stylesheet cache from reusing old contents.
                     filename = f'style-{number}.css'
-                    (extension / filename).write_text(relocate_css(text, source), encoding='utf-8')
-                    atomic_json(extension / 'style-ready.json', {'revision': number, 'filename': filename})
+                    def convert(path):
+                        return path if path.startswith('/') else subprocess.check_output(['wslpath', '-a', path], text=True).strip()
+                    staging = ThemeStager(extension / f'imports-{number}', request.get('drafts'), convert, relocate_css)
+                    if request.get('sassRoot'):
+                        text = staging.compile_sass(source, convert(request['sassRoot']), text)
+                    staging.stage(text, source, target=extension / filename)
+                    atomic_json(extension / 'style-ready.json', {'revision': number, 'filename': filename, 'mode': mode})
                     revision = number
                     # Remove only versions older than the last acknowledged version; a pending reader may still need newer files.
                     try:
@@ -138,6 +149,7 @@ def run(source, session):
                         if int(candidate.stem.split("-")[1]) < applied:
                             try:
                                 candidate.unlink()
+                                shutil.rmtree(extension / f'imports-{candidate.stem.split("-")[1]}', ignore_errors=True)
                             except OSError:
                                 pass
             except FileNotFoundError:
@@ -165,11 +177,17 @@ def cleanup_transport(session):
             return
     except OSError:
         return
-    for name in ('frame.json', 'style.json', 'scene.json', 'input.json', 'extensions.json', 'style-status.json', 'heartbeat', 'stop', 'owner'):
+    for name in ('frame.json', 'style.json', 'scene.json', 'input.json', 'extensions.json', 'layout.json', 'style-status.json', 'heartbeat', 'stop', 'owner'):
         try:
             (session / name).unlink(missing_ok=True)
         except OSError:
             pass
+    for candidate in session.glob('desktop-layout-*.json'):
+        if re.fullmatch(r'desktop-layout-(?:request|status)-[A-Za-z0-9._+-]+@[A-Za-z0-9._+-]+\.json', candidate.name):
+            try:
+                candidate.unlink()
+            except OSError:
+                pass
     try:
         session.rmdir()
     except OSError:

@@ -4,6 +4,7 @@ import St from 'gi://St';
 import Shell from 'gi://Shell';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {uniqueMatch, keyStroke, alignment, notificationText} from './adapter-protocol.mjs';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 /** Captures and styles only the disposable nested preview session. */
@@ -11,6 +12,13 @@ export default class PreviewTheme extends Extension {
     enable() {
         this._context = St.ThemeContext.get_for_stage(global.stage);
         this._theme = this._context.get_theme();
+        this._originalTheme = this._theme;
+        this._baseActive = false;
+        this._styleMode = 'overlay';
+        this._layoutRevision = -1;
+        this._layoutStatus = '';
+        this._layoutActor = null;
+        this._keyboard = null;
         this._session = GLib.getenv('GNOME_DESIGNER_SESSION');
         this._exportPath = GLib.getenv('GNOME_DESIGNER_ACTORS');
         this._active = true;
@@ -44,6 +52,7 @@ export default class PreviewTheme extends Extension {
                     if (this._capturing) return GLib.SOURCE_CONTINUE;
                     this._applyStyle();
                     this._applyScene();
+                    this._applyLayout();
                     this._capture();
                 } catch (error) {
                     console.error(`GNOME-Designer: ${error.message}`);
@@ -85,9 +94,13 @@ export default class PreviewTheme extends Extension {
     }
 
     _applyStyle() {
-        const theme = this._context.get_theme();
-        if (theme !== this._theme) {
-            this._theme = theme;
+        const current = this._context.get_theme();
+        if (current !== this._theme) {
+            // A Shell-owned reload becomes the new baseline; never restore a stale theme.
+            if (this._file && !this._baseActive) current.unload_stylesheet(this._file);
+            this._originalTheme = current;
+            this._theme = current;
+            this._baseActive = false;
             this._file = null;
             this._attempted = -1;
             this._applied = -1;
@@ -99,11 +112,39 @@ export default class PreviewTheme extends Extension {
         this._attempted = request.revision;
         const next = Gio.File.new_for_path(`${stage}/${request.filename}`);
         try {
-            // Keep the last successfully loaded sheet until the replacement is accepted.
-            if (!this._theme.load_stylesheet(next)) throw new Error('St rejected the stylesheet.');
-            if (this._file)
-                this._theme.unload_stylesheet(this._file);
+            // Parse independently before replacing the active theme. Preserve extension sheets.
+            const probe = new St.Theme();
+            if (!probe.load_stylesheet(next)) throw new Error('St rejected the stylesheet.');
+            const mode = request.mode ?? 'overlay';
+            if (!['overlay', 'base'].includes(mode)) throw new Error('Unsupported style mode.');
+            const custom = this._theme.get_custom_stylesheets().filter(file => !this._file || !file.equal(this._file));
+            if (mode === 'base') {
+                const replacement = new St.Theme({default_stylesheet: next});
+                if (!replacement.get_default_stylesheet()?.equal(next)) throw new Error('St rejected the base stylesheet.');
+                for (const file of custom)
+                    if (!replacement.load_stylesheet(file)) throw new Error('Could not preserve extension stylesheet.');
+                if (!this._baseActive && this._file) this._theme.unload_stylesheet(this._file);
+                this._context.set_theme(replacement);
+                this._theme = replacement;
+                this._baseActive = true;
+            } else if (this._baseActive) {
+                // Recreate the baseline with current extension sheets, not a stale extension list.
+                const original = this._originalTheme;
+                const replacement = new St.Theme({application_stylesheet: original.get_application_stylesheet(),
+                    theme_stylesheet: original.get_theme_stylesheet(), default_stylesheet: original.get_default_stylesheet()});
+                for (const file of custom)
+                    if (!replacement.load_stylesheet(file)) throw new Error('Could not restore extension stylesheet.');
+                if (!replacement.load_stylesheet(next)) throw new Error('St rejected the overlay.');
+                this._context.set_theme(replacement);
+                this._originalTheme = replacement;
+                this._theme = replacement;
+                this._baseActive = false;
+            } else {
+                if (!this._theme.load_stylesheet(next)) throw new Error('St rejected the overlay.');
+                if (this._file) this._theme.unload_stylesheet(this._file);
+            }
             this._file = next;
+            this._styleMode = mode;
             this._applied = request.revision;
             this._error = '';
         } catch (error) {
@@ -111,6 +152,53 @@ export default class PreviewTheme extends Extension {
             console.error(this._error);
         }
         this._write(`${this._session}/style-status.json`, {applied: this._applied, attempted: this._attempted, error: this._error});
+    }
+
+    _visibleActor(selector) {
+        const actors = [];
+        let visited = 0;
+        const visit = (actor, depth) => {
+            if (!actor.mapped || !actor.visible) return;
+            if (depth > 40 || ++visited > 10000) throw new Error('Actor search limit exceeded.');
+            if (actor instanceof St.Widget && actor.width > 0 && actor.height > 0)
+                actors.push({actor, name: actor.get_name() ?? '', classes: actor.get_style_class_name() ?? ''});
+            for (const child of actor.get_children()) visit(child, depth + 1);
+        };
+        visit(global.stage, 0);
+        return uniqueMatch(actors, selector);
+    }
+
+    _restoreLayout() {
+        const saved = this._layoutActor;
+        this._layoutActor = null;
+        if (!saved) return;
+        try {
+            saved.actor.disconnect(saved.destroy);
+            saved.actor.x_align = saved.x;
+            saved.actor.y_align = saved.y;
+        } catch (_) { /* The nested scene may have been destroyed. */ }
+    }
+
+    _applyLayout() {
+        const request = this._read(`${this._session}/layout.json`);
+        if (!request || !Number.isSafeInteger(request.revision) || request.revision <= this._layoutRevision) return;
+        this._layoutRevision = request.revision;
+        this._restoreLayout();
+        try {
+            if (request.reset === true) { this._layoutStatus = 'Alignment restored.'; return; }
+            alignment(request);
+            const actor = this._visibleActor(request.selector);
+            const values = {start: Clutter.ActorAlign.START, center: Clutter.ActorAlign.CENTER,
+                end: Clutter.ActorAlign.END, fill: Clutter.ActorAlign.FILL};
+            this._layoutActor = {actor, x: actor.x_align, y: actor.y_align,
+                destroy: actor.connect('destroy', () => { this._layoutActor = null; })};
+            actor.x_align = values[request.horizontal];
+            actor.y_align = values[request.vertical];
+            this._layoutStatus = `Preview alignment: ${request.selector} (parent layout may override).`;
+        } catch (error) {
+            this._restoreLayout();
+            this._layoutStatus = error.message;
+        }
     }
 
     _applyScene() {
@@ -128,7 +216,21 @@ export default class PreviewTheme extends Extension {
                 Main.overview.hide();
                 return;
             }
-            if (request.scene === 'overview') {
+            if (request.scene === 'home-menu') {
+                const actor = this._visibleActor(request.selector);
+                if (!(actor instanceof St.Button) || !actor.reactive) throw new Error('Map a visible, reactive Home menu button.');
+                const [x, y] = actor.get_transformed_position();
+                const [width, height] = actor.get_transformed_size();
+                this._releasePointer();
+                this._pointer ??= Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+                const time = GLib.get_monotonic_time();
+                this._pointer.notify_absolute_motion(time, x + width / 2, y + height / 2);
+                this._pointer.notify_button(time, 1, Clutter.ButtonState.PRESSED);
+                this._pointer.notify_button(time, 1, Clutter.ButtonState.RELEASED);
+            } else if (request.scene === 'notification') {
+                const sample = notificationText(request);
+                Main.notify(sample.title, sample.body);
+            } else if (request.scene === 'overview') {
                 Main.overview.show();
             } else if (request.scene === 'applications') {
                 Main.overview.showApps();
@@ -173,6 +275,11 @@ export default class PreviewTheme extends Extension {
                 this._releasePointer();
                 continue;
             }
+            if (event.kind === 'key' || event.kind === 'text') {
+                const stroke = keyStroke(event);
+                if (stroke) this._sendKey(stroke);
+                continue;
+            }
             if (!['move', 'down', 'up', 'scroll'].includes(event.kind) || !Number.isFinite(event.x) || !Number.isFinite(event.y))
                 continue;
             const seat = Clutter.get_default_backend().get_default_seat();
@@ -190,6 +297,19 @@ export default class PreviewTheme extends Extension {
             }
             this._inputError = '';
         }
+    }
+
+    _sendKey(stroke) {
+        this._keyboard ??= Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        const time = GLib.get_monotonic_time();
+        try {
+            if (stroke.shift) this._keyboard.notify_keyval(time, 0xffe1, Clutter.KeyState.PRESSED);
+            this._keyboard.notify_keyval(time, stroke.keyval, Clutter.KeyState.PRESSED);
+        } finally {
+            try { this._keyboard.notify_keyval(time, stroke.keyval, Clutter.KeyState.RELEASED); }
+            finally { if (stroke.shift) this._keyboard.notify_keyval(time, 0xffe1, Clutter.KeyState.RELEASED); }
+        }
+        this._inputError = '';
     }
 
     // Never export label/entry text in metadata. The image is the nested desktop itself.
@@ -250,6 +370,7 @@ export default class PreviewTheme extends Extension {
                         png: GLib.base64_encode(stream.steal_as_bytes().get_data()), root,
                         applied, attempted: this._attempted, error: this._error,
                         scene: this._scene, sceneRevision, sceneError: this._sceneError, inputError: this._inputError,
+                        styleMode: this._styleMode, layoutStatus: this._layoutStatus,
                     });
                 } catch (error) {
                     if (this._active && generation === this._generation)
@@ -274,10 +395,15 @@ export default class PreviewTheme extends Extension {
         this._inputTimer = 0;
         this._releasePointer();
         this._pointer = null;
+        this._keyboard = null;
+        this._restoreLayout();
         if (this._timer) GLib.source_remove(this._timer);
         this._timer = 0;
         this._monitor?.cancel();
-        if (this._file) this._theme?.unload_stylesheet(this._file);
+        if (this._baseActive && this._context.get_theme() === this._theme) {
+            // Rebuild the default Shell theme using its current extension sheets.
+            Main.loadTheme();
+        } else if (this._file) this._theme?.unload_stylesheet(this._file);
         this._monitor = null;
         this._theme = null;
         this._file = null;

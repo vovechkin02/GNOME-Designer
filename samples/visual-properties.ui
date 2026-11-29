@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkBox" id="root">
+    <property name="orientation">vertical</property>
+    <property name="spacing">8</property>
+    <property name="margin-top">16</property>
+    <property name="margin-bottom">16</property>
+    <property name="margin-start">16</property>
+    <property name="margin-end">16</property>
+    <child>
+      <object class="GtkButton" id="sample">
+        <property name="label">Styled sample</property>
+        <property name="sensitive">true</property>
+        <property name="height-request">48</property>
+        <property name="halign">center</property>
+        <style><class name="designer-sample"/></style>
+      </object>
+    </child>
+    <child>
+      <object class="GtkImage" id="icon">
+        <property name="icon-name">document-save-symbolic</property>
+        <property name="pixel-size">32</property>
+      </object>
+    </child>
+  </object>
+</interface>

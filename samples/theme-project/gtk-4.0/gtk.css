@@ -1,0 +1,2 @@
+@import "../shared/colors.css";
+button { color: @designer_accent; border-radius: 8px; padding: 8px; }

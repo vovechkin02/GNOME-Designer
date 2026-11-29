@@ -1,0 +1,13 @@
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkWindow" id="window">
+    <property name="title">Composite design preview</property>
+    <child><object class="GtkBox" id="cards">
+      <property name="orientation">vertical</property><property name="spacing">16</property>
+      <child><object class="ExampleStatusCard" id="first"><property name="margin-start">16</property></object></child>
+      <child><object class="ExampleStatusCard" id="second"/></child>
+      <child><object class="GtkMenuButton" id="menu"><property name="label">Preview popup</property><property name="popover"><object class="GtkPopover" id="popover"><child><object class="GtkLabel" id="popup_label"><property name="label">Popup content</property></object></child></object></property></object></child>
+    </object></child>
+  </object>
+  <object class="AdwDialog" id="dialog"><property name="title">Sample dialog</property><property name="child"><object class="GtkLabel" id="dialog_label"><property name="label">A standalone dialog preview</property></object></property></object>
+</interface>

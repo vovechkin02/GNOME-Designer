@@ -1,0 +1,35 @@
+/* Native St acceptance fixture overlay. Do not use this as a complete base theme. */
+.designer-fixture-dock {
+    background-color: #242424;
+    border-radius: 8px;
+    padding: 8px;
+    spacing: 8px;
+}
+.designer-fixture-launcher, .designer-fixture-icon {
+    background-color: #6366F1;
+    color: white;
+    border-radius: 8px;
+    padding: 8px;
+    min-height: 24px;
+}
+.designer-fixture-icon-image {
+    icon-size: 24px;
+}
+.designer-fixture-home {
+    background-color: #242424;
+    color: white;
+    min-width: 320px;
+    border-radius: 8px;
+    padding: 16px;
+    spacing: 16px;
+}
+.designer-fixture-search { padding: 8px; border-radius: 8px; }
+.designer-fixture-grid, .designer-fixture-footer { spacing: 8px; }
+.designer-fixture-indicator { background-color: #6366F1; border-radius: 2px; }
+.designer-fixture-top-bar, .designer-fixture-context-menu, .designer-fixture-banner {
+    background-color: #242424;
+    color: white;
+    border-radius: 8px;
+}
+.designer-fixture-banner { padding: 8px; }
+.designer-fixture-separator { background-color: #888888; }

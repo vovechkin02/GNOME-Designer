@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from gnome_designer_vm_scene import UPLOAD_LIMIT, asset_name, decode_package, read_scene, validate_css_structure
 
 CONFIG = Path('/etc/gnome-designer-vm.json')
 STATE = Path('/var/lib/gnome-designer-vm')
@@ -61,12 +62,15 @@ def read_limited(path, limit=BUNDLE_LIMIT):
     return data
 
 
-def build_theme(original, css, mode, members):
+def build_theme(original, css, mode, members, assets=None):
     """Replace or append to selected CSS resources; retain every resource path."""
     def update(data):
         return data + b'\n/* GNOME-Designer preview */\n' + css if mode == 'append' else css
 
+    assets = assets or {}
     if not members:
+        if assets:
+            raise ValueError("Asset transfer requires a configured GResource bundle")
         return update(original)
     with tempfile.TemporaryDirectory(prefix='gnome-designer-resource-') as folder:
         root = Path(folder)
@@ -78,13 +82,17 @@ def build_theme(original, css, mode, members):
         manifest = ET.Element('gresources')
         resource = ET.SubElement(manifest, 'gresource', prefix='/')
         total = 0
-        for index, name in enumerate(names):
+        updated = {}
+        expected = list(names) + sorted(set(assets) - set(names))
+        for index, name in enumerate(expected):
             path = PurePosixPath(name)
             if not name.startswith('/') or '..' in path.parts or name == '/':
                 raise ValueError('Invalid resource name')
-            data = run('gresource', 'extract', str(source), name)
+            data = assets[name] if name in assets else run('gresource', 'extract', str(source), name)
             if name in members:
                 data = update(data)
+            if name in assets or name in members:
+                updated[name] = data
             total += len(data)
             if total > BUNDLE_LIMIT:
                 raise ValueError('Extracted bundle exceeds size limit')
@@ -95,8 +103,11 @@ def build_theme(original, css, mode, members):
         ET.ElementTree(manifest).write(xml, encoding='utf-8', xml_declaration=True)
         output = root / 'preview.gresource'
         run('glib-compile-resources', '--sourcedir', str(root), '--target', str(output), str(xml))
-        if set(run('gresource', 'list', str(output)).decode().splitlines()) != set(names):
+        if set(run('gresource', 'list', str(output)).decode().splitlines()) != set(expected):
             raise ValueError('Rebuilt resource paths do not match original')
+        for name, expected_bytes in updated.items():
+            if run('gresource', 'extract', str(output), name) != expected_bytes:
+                raise ValueError('Rebuilt resource bytes do not match staged input')
         return read_limited(output)
 
 
@@ -128,19 +139,24 @@ class ThemeTransaction:
             raise RuntimeError('Original backup checksum mismatch')
         return original, current
 
-    def apply(self, css, lease_seconds):
+    def prepare(self, css, assets=None):
+        """Build and check a preview without modifying the target or journal."""
         if not css or len(css) > LIMIT or b'\0' in css:
             raise ValueError('CSS must be nonempty UTF-8 within 4 MiB')
-        css.decode('utf-8', errors='strict')
+        validate_css_structure(css)
         entry = self.info()
         if entry:
             original, current = self.verify(entry)
         else:
             original = read_limited(self.target)
             current = digest(original)
-        replacement = build_theme(original, css, self.mode, self.members)
+        replacement = build_theme(original, css, self.mode, self.members, assets)
         if len(replacement) > BUNDLE_LIMIT:
             raise ValueError('Preview bundle exceeds size limit')
+        return entry, original, current, replacement
+
+    def apply(self, css, lease_seconds, assets=None):
+        entry, original, current, replacement = self.prepare(css, assets)
         # Recheck before changing the file; never intentionally overwrite an external edit.
         if digest(read_limited(self.target)) != current:
             raise RuntimeError('Theme changed during preparation')
@@ -192,6 +208,11 @@ def configuration():
         raise ValueError('CSS members must be absolute resource paths')
     if (target.suffix == '.gresource') != bool(members) or target.suffix not in ('.css', '.gresource'):
         raise ValueError('Configure CSS members for a resource bundle or none for a CSS file')
+    allowed = config.get("assetMembers", [])
+    if not isinstance(allowed, list) or len(allowed) > 128 or any(not asset_name(name) for name in allowed) or (allowed and not members):
+        raise ValueError("Configure exact image asset resource paths for a GResource bundle")
+    if len(set(allowed)) != len(allowed):
+        raise ValueError("Duplicate allowed asset paths")
     return config, target, members
 
 
@@ -206,7 +227,7 @@ def sessions():
         if not re.fullmatch(r'[A-Za-z0-9]+', sid):
             continue
         try:
-            data = dict(item.split('=', 1) for item in run('loginctl', 'show-session', sid, '-p', 'Type', '-p', 'Class', '-p', 'Remote', '-p', 'Active', '-p', 'LockedHint').decode().splitlines() if '=' in item)
+            data = dict(item.split('=', 1) for item in run('loginctl', 'show-session', sid, '-p', 'Type', '-p', 'Class', '-p', 'Remote', '-p', 'Active', '-p', 'LockedHint', '-p', 'User').decode().splitlines() if '=' in item)
         except RuntimeError:
             continue  # session may have disappeared
         if data.get('Remote') == 'no' and data.get('Type') in ('wayland', 'x11'):
@@ -231,8 +252,21 @@ def dispatch(request):
                     upload.unlink()
             entry = transaction.info()
             return {'restored': bool(entry and entry['expires'] <= time.time() and transaction.restore())}
-        if operation == 'apply':
-            run('systemctl', 'is-active', '--quiet', 'gnome-designer-vm-rollback.timer')
+        if operation == 'inspect':
+            if config.get('allowActorInspection') is not True:
+                raise ValueError('Enable actor inspection explicitly in guest configuration')
+            active = [item for item in sessions() if item.get('Active') == 'yes' and item.get('Class') in ('greeter', 'user')]
+            if len(active) != 1:
+                raise RuntimeError('Exactly one active graphical greeter or user session is required')
+            session = active[0]
+            scene = read_scene(int(session['User']))
+            if (session['Class'] == 'greeter') != (scene['mode'] == 'gdm') or (session.get('LockedHint') == 'yes' and scene['mode'] != 'unlock-dialog'):
+                raise ValueError('Actor metadata does not match active session mode')
+            return {'domainUuid': config['domainUuid'], 'scene': scene}
+        validation = None
+        if operation in ('apply', 'apply-assets', 'validate'):
+            if operation != 'validate':
+                run('systemctl', 'is-active', '--quiet', 'gnome-designer-vm-rollback.timer')
             upload_id = request.get('uploadId', '')
             if not re.fullmatch(r'[0-9a-f]{32}', upload_id):
                 raise ValueError('Invalid upload identifier')
@@ -240,7 +274,16 @@ def dispatch(request):
             if upload.is_symlink() or not upload.is_file() or upload.stat().st_uid != 0:
                 raise ValueError('Missing or invalid guest upload')
             try:
-                transaction.apply(read_limited(upload, LIMIT), 900)
+                if operation == 'apply-assets':
+                    if not members:
+                        raise ValueError('Asset transfer requires a GResource bundle')
+                    css, assets = decode_package(read_limited(upload, UPLOAD_LIMIT), config.get('assetMembers', []))
+                    transaction.apply(css, 900, assets)
+                elif operation == 'validate':
+                    _, _, _, replacement = transaction.prepare(read_limited(upload, LIMIT))
+                    validation = {'kind': 'structural-and-resource-preflight', 'bytes': len(replacement), 'sha256': digest(replacement), 'nativeStParsing': False}
+                else:
+                    transaction.apply(read_limited(upload, LIMIT), 900)
             finally:
                 upload.unlink(missing_ok=True)
         elif operation == 'restore':
@@ -263,7 +306,9 @@ def dispatch(request):
             except RuntimeError:
                 conflict = True
         return {'conflict': conflict, 'target': str(target), 'mode': config['mode'], 'members': members,
-                'transaction': entry, 'sessions': sessions(), 'domainUuid': config['domainUuid']}
+                'transaction': entry, 'sessions': [{k: v for k, v in item.items() if k != 'User'} for item in sessions()], 'domainUuid': config['domainUuid'],
+                'capabilities': {key: config.get(key) is True for key in ('allowInput', 'allowActorInspection', 'allowSnapshots')},
+                'assetMembers': config.get('assetMembers', []), 'validation': validation}
 
 
 def main():

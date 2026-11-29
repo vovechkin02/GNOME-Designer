@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/GnomeDesigner.Core/GnomeDesigner.Core.csproj" /></ItemGroup>
+  <ItemGroup><Content Include="../../samples/gallery/catalog.json" Link="gallery/catalog.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

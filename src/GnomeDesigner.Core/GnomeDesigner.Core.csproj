@@ -1,1 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk" />
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="../../renderers/shell-preview/desktop-layout/contract.json" LogicalName="DesktopLayoutContract.json" />
+    <InternalsVisibleTo Include="GnomeDesigner.Tests" />
+    <InternalsVisibleTo Include="GNOME-Designer" />
+  </ItemGroup>
+</Project>

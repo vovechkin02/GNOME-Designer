@@ -1,0 +1,13 @@
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkWindow" id="window">
+    <child><object class="GtkBox" id="host">
+      <property name="layout-manager"><object class="GtkConstraintLayout" id="manager"><constraints>
+        <constraint target="button" target-attribute="start" relation="eq" source="super" source-attribute="start" constant="16" strength="required"/>
+        <constraint target="button" target-attribute="top" relation="eq" source="super" source-attribute="top" constant="16" strength="required"/>
+        <constraint target="button" target-attribute="width" relation="ge" constant="120" strength="strong"/>
+      </constraints></object></property>
+      <child><object class="GtkButton" id="button"><property name="label">Save</property></object></child>
+    </object></child>
+  </object>
+</interface>

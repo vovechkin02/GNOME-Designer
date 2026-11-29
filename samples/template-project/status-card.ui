@@ -1,0 +1,10 @@
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <template class="ExampleStatusCard" parent="GtkBox">
+    <property name="orientation">vertical</property>
+    <property name="spacing">8</property>
+    <child><object class="GtkEntry" id="entry"><property name="text">Example status</property></object></child>
+    <child><object class="GtkLabel" id="summary"><property name="label" bind-source="entry" bind-property="text" bind-flags="sync-create"/></object></child>
+    <child><object class="ExampleBadge" id="badge"/></child>
+  </template>
+</interface>
