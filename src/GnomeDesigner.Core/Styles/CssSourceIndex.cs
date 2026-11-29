@@ -63,7 +63,7 @@ public sealed class CssSourceIndex
             var definitions = tokens.Where(o => o.IsDefinition && o.Key.Kind == ThemeTokenKind.GtkColor && o.Context == "Top level");
             var items = sheet.Rules.Select(r => (Offset: r.Start, Rule: (StyleRule?)r, Import: (string?)null, Color: (ThemeTokenOccurrence?)null))
                 .Concat(sheet.Imports.Select(i => (i.Offset, Rule: (StyleRule?)null, Import: (string?)i.Statement, Color: (ThemeTokenOccurrence?)null)))
-                .Concat(definitions.Select(d => (d.Start, Rule: (StyleRule?)null, Import: (string?)null, Color: (ThemeTokenOccurrence?)d))).OrderBy(i => i.Offset);
+                .Concat(definitions.Select(d => (Offset: d.Start, Rule: (StyleRule?)null, Import: (string?)null, Color: (ThemeTokenOccurrence?)d))).OrderBy(i => i.Offset);
             foreach (var item in items)
             {
                 cancellation.ThrowIfCancellationRequested();

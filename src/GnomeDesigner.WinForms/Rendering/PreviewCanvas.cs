@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using GnomeDesigner.Core;
 
@@ -14,15 +15,24 @@ internal sealed class PreviewCanvas : Control
     private bool movingLayout;
     private Point? movePoint;
     private long lastMove;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string? SelectedKey { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string[] SelectedKeys { get; set; } = [];
     private Point? dragPoint;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Interactive { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool ShowFocusOverlay { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool ReadOnlySelection { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool LayoutEditingEnabled { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<string, bool>? CanMoveLayout { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string EmptyMessage { get; set; } = "Native GTK preview\nOpen a UI document and connect the WSL renderer.";
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public float Zoom { get; set; } = 1;
     public event Action<string?>? WidgetSelected;
     public event Action<string, string?, int?, Point>? WidgetDropped;

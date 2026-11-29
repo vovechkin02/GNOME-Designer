@@ -37,7 +37,11 @@ internal sealed partial class DesignerWindow
             {
                 if (current != document || document.Text != before) throw new InvalidOperationException("Document changed; reopen the rename editor.");
                 plan = model.PlanRename(key, input.Text.Trim(), ObjectProperty);
-                var lines = new List<string> { $"{plan.OldId} → {plan.NewId}", "", "Recognized XML references:", .. plan.References, "", "Ambiguous text retained:", .. plan.Review, "", "Possible external references (review manually):" };
+                List<string> lines =
+                [
+                    $"{plan.OldId} → {plan.NewId}", "", "Recognized XML references:", .. plan.References,
+                    "", "Ambiguous text retained:", .. plan.Review, "", "Possible external references (review manually):"
+                ];
                 var pattern = new Regex(@"(?<![\w-])" + Regex.Escape(plan.OldId) + @"(?![\w-])", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
                 var candidates = (projectResources?.Files ?? []).Concat(open.Select(d => d.Path)).Distinct(SourcePaths.Comparer).Where(p => !SourcePaths.Comparer.Equals(p, document.Path) && Path.GetExtension(p).ToLowerInvariant() is ".vala" or ".c" or ".h" or ".js" or ".ui" or ".glade" or ".css" or ".scss").ToArray();
                 foreach (var path in candidates.Take(2000))

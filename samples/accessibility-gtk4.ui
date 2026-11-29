@@ -10,7 +10,7 @@
         <property name="margin-start">16</property><property name="margin-end">16</property>
         <child>
           <object class="GtkButton" id="save">
-            <property name="label">Save</property>
+            <property name="label" translatable="yes">Save document</property>
             <accessibility>
               <property name="label" translatable="yes">Save document</property>
               <property name="description">Save the sample document</property>

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using System.Xml.Linq;
 using GnomeDesigner.Core;
@@ -17,6 +18,7 @@ internal sealed class SvgCanvas : Control
     private bool panning;
     private Point panOrigin;
     private PointF panStart;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public PointF Pan { get; set; }
     private (int Index, int Handle)? activeHandle;
     private SvgPath? dragPath;
@@ -26,6 +28,7 @@ internal sealed class SvgCanvas : Control
     private readonly List<XElement> selectedShapes = [];
     private string? gradientHandle;
     private bool marquee;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public XElement? Selection
     {
         get => selection;
@@ -40,6 +43,7 @@ internal sealed class SvgCanvas : Control
         }
     }
     public IReadOnlyList<XElement> SelectedShapes => selectedShapes;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string? PreferredGradientHandle { get; set; }
     public void SetSelection(IEnumerable<XElement> nodes)
     {
@@ -59,10 +63,15 @@ internal sealed class SvgCanvas : Control
         SelectionChanged?.Invoke(node);
         Invalidate();
     }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string Tool { get; set; } = "Select";
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public double Zoom { get; set; } = 1;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Snap { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public double GridStep { get; set; } = 1;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int SelectedSegment { get; set; } = -1;
     public event Action<XElement?>? SelectionChanged;
     public event Action<XElement>? Edited;

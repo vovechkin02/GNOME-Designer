@@ -37,6 +37,8 @@ class Gtk3AccessibilityTest(unittest.TestCase):
         cls.pango_context = signature(cls.gtk, 'gtk_widget_get_pango_context', c.c_void_p, c.c_void_p)
         cls.pangocairo = c.CDLL(ctypes.util.find_library('pangocairo-1.0'))
         cls.resolution = signature(cls.pangocairo, 'pango_cairo_context_get_resolution', c.c_double, c.c_void_p)
+        # This fixture uses X11 handles and measures the Xvfb window in device pixels.
+        signature(cls.gdk, 'gdk_set_allowed_backends', None, c.c_char_p)(b'x11')
         if not signature(cls.gtk, 'gtk_init_check', c.c_int, c.c_void_p, c.c_void_p)(None, None):
             raise unittest.SkipTest('No display; use xvfb-run')
         cls.new = signature(cls.gtk, 'gtk_builder_new', c.c_void_p)

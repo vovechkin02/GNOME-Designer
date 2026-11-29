@@ -20,7 +20,7 @@ internal static class ThemeProjectTests
 
     private static string Write(string root, string path, string text)
     {
-        var file = Path.Combine(root, path);
+        var file = Path.GetFullPath(path, root);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, text);
         return file;
